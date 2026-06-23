@@ -60,13 +60,7 @@ export default function CustomerManagementScreen({
   const [contactSearchQuery, setContactSearchQuery] = useState('');
   const [contactsPermission, setContactsPermission] = useState(null);
 
-  useEffect(() => {
-    const today = new Date();
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(today.getDate() - 30);
-    setEndDate(today.toISOString().split('T')[0]);
-    setStartDate(thirtyDaysAgo.toISOString().split('T')[0]);
-  }, []);
+
 
   // Apply initialFilter from dashboard navigation
   useEffect(() => {
