@@ -9,9 +9,9 @@ import {
   Switch, 
   Modal, 
   Platform,
-  StatusBar,
-  SafeAreaView
+  StatusBar
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, TYPOGRAPHY, SPACING } from '../styles/theme';
 import { dbService } from '../services/db';
@@ -29,8 +29,7 @@ export default function SettingsScreen({
     shopName: 'JK Traders',
     currency: '₹',
     darkMode: theme === 'dark',
-    supabaseUrl: '',
-    supabaseKey: '',
+    monthlyTarget: 50000,
   });
 
   const [auditLogs, setAuditLogs] = useState([]);
@@ -110,13 +109,7 @@ export default function SettingsScreen({
     }
   };
 
-  const handleSupabaseSync = () => {
-    if (!settings.supabaseUrl || !settings.supabaseKey) {
-      alert('Please fill out both Supabase URL and Anon Key to initialize sync.');
-      return;
-    }
-    alert('Connecting to Supabase...\nAuthenticating security keys...\nTables synced successfully! Offline ledger merged with PostgreSQL cloud backend.');
-  };
+
 
   const formatCurrency = (val) => {
     return '₹' + parseFloat(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -203,38 +196,22 @@ export default function SettingsScreen({
             dbService.updateSettings(updated);
           }}
         />
-      </View>
 
-      {/* Cloud Sync Database */}
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Supabase Integration</Text>
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, colors.cardShadow]}>
-        <Text style={[styles.fieldLabel, { color: colors.text }]}>Supabase Project URL</Text>
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Monthly Collection Target (₹)</Text>
         <TextInput
           style={[styles.input, { borderColor: colors.border, color: colors.text }]}
-          placeholder="https://your-project.supabase.co"
-          placeholderTextColor={colors.textMuted}
-          value={settings.supabaseUrl}
-          onChangeText={(t) => setSettings({ ...settings, supabaseUrl: t })}
+          value={String(settings.monthlyTarget || '')}
+          keyboardType="numeric"
+          onChangeText={(t) => {
+            const parsed = parseFloat(t) || 0;
+            const updated = { ...settings, monthlyTarget: parsed };
+            setSettings(updated);
+            dbService.updateSettings(updated);
+          }}
         />
-
-        <Text style={[styles.fieldLabel, { color: colors.text }]}>Supabase Anon Key API Key</Text>
-        <TextInput
-          style={[styles.input, { borderColor: colors.border, color: colors.text }]}
-          placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-          placeholderTextColor={colors.textMuted}
-          secureTextEntry={true}
-          value={settings.supabaseKey}
-          onChangeText={(t) => setSettings({ ...settings, supabaseKey: t })}
-        />
-
-        <TouchableOpacity 
-          style={[styles.syncBtn, { backgroundColor: colors.primary }]}
-          onPress={handleSupabaseSync}
-        >
-          <Ionicons name="cloud-upload" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-          <Text style={styles.syncBtnText}>Initialize Supabase Sync</Text>
-        </TouchableOpacity>
       </View>
+
+
 
       {/* Audit Timeline */}
       <Text style={[styles.sectionTitle, { color: colors.text }]}>Audit Trails & Backups</Text>
@@ -410,50 +387,57 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: SPACING.md,
+    padding: 24,
     paddingBottom: 100,
   },
   header: {
-    paddingTop: Platform.OS === 'ios' ? 16 : 12,
-    marginBottom: 8,
+    paddingTop: Platform.OS === 'ios' ? 16 : 16,
+    marginBottom: 24,
   },
   title: {
-    fontSize: 20,
+    fontSize: 28,
     fontWeight: '800',
+    letterSpacing: -0.5,
   },
   card: {
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: SPACING.md,
-    marginBottom: SPACING.lg,
+    borderRadius: 24,
+    borderWidth: 0,
+    padding: 24,
+    marginBottom: 32,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.03,
+    shadowRadius: 10,
+    elevation: 2,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 14,
+    marginRight: 16,
   },
   adminMeta: {
     flex: 1,
   },
   adminName: {
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: '800',
   },
   adminRole: {
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 14,
+    marginTop: 4,
+    fontWeight: '500',
   },
   divider: {
     height: 1,
     backgroundColor: 'rgba(0,0,0,0.04)',
-    marginVertical: 14,
+    marginVertical: 20,
   },
   actionsList: {
     width: '100%',
@@ -462,21 +446,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 12,
   },
   actionLeft: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   actionText: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '600',
-    marginLeft: 10,
+    marginLeft: 12,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 10,
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: 16,
   },
   switchRow: {
     flexDirection: 'row',
@@ -484,118 +468,127 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   switchLabel: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
   },
   switchDesc: {
-    fontSize: 11,
-    marginTop: 2,
+    fontSize: 13,
+    marginTop: 4,
   },
   fieldLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   input: {
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    marginBottom: 16,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    marginBottom: 20,
   },
   syncBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 12,
-    marginTop: 4,
+    paddingVertical: 18,
+    borderRadius: 20,
+    marginTop: 8,
+    shadowColor: '#3121B6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
   syncBtnText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
   },
   // Modal PIN styles
   modalBg: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
   modalCard: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: SPACING.md,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 24,
+    paddingTop: 32,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 24,
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
   },
   modalScroll: {
     paddingBottom: 40,
   },
   submitBtn: {
-    paddingVertical: 14,
-    borderRadius: 14,
+    paddingVertical: 18,
+    borderRadius: 20,
     alignItems: 'center',
+    marginTop: 8,
   },
   submitBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
   },
   // Alert styles
   alertBg: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: SPACING.lg,
+    padding: 24,
   },
   alertCard: {
-    borderRadius: 24,
-    padding: SPACING.lg,
+    borderRadius: 32,
+    padding: 32,
     width: '100%',
     maxWidth: 340,
     alignItems: 'center',
   },
   alertTitle: {
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: '800',
-    marginBottom: 8,
+    marginBottom: 12,
+    textAlign: 'center',
   },
   alertDesc: {
-    fontSize: 12,
+    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 20,
+    lineHeight: 20,
+    marginBottom: 24,
   },
   alertActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     width: '100%',
+    gap: 12,
   },
   alertBtn: {
-    width: '48%',
-    paddingVertical: 12,
-    borderRadius: 12,
+    flex: 1,
+    paddingVertical: 16,
+    borderRadius: 20,
     alignItems: 'center',
   },
   alertBtnCancelText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
   alertBtnConfirmText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
   },
   // Audit logs styles
   logsContainer: {
@@ -605,65 +598,72 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 16,
+    paddingHorizontal: 24,
+    paddingVertical: 20,
     borderBottomWidth: 1,
   },
   logsTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
   },
   logsScroll: {
-    padding: SPACING.md,
+    padding: 24,
     paddingBottom: 60,
   },
   logCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 12,
+    borderRadius: 20,
+    borderWidth: 0,
+    padding: 16,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
   },
   logHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   logBadge: {
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 8,
   },
   logBadgeText: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
+    letterSpacing: 0.5,
   },
   logTime: {
-    fontSize: 10,
-    fontWeight: '500',
-  },
-  logEntity: {
     fontSize: 11,
     fontWeight: '600',
-    marginBottom: 6,
+  },
+  logEntity: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 8,
   },
   logValues: {
-    padding: 8,
-    borderRadius: 8,
-    marginBottom: 6,
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 8,
   },
   logValText: {
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: 'monospace',
   },
   logAuthor: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '600',
     textAlign: 'right',
   },
   noLogsText: {
     textAlign: 'center',
     padding: 40,
-    fontSize: 13,
+    fontSize: 15,
+    fontWeight: '500',
   }
 });

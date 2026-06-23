@@ -5,13 +5,14 @@ import {
   StyleSheet, 
   TouchableOpacity, 
   TextInput, 
-  SafeAreaView, 
   ActivityIndicator, 
   Modal, 
   ScrollView, 
   StatusBar,
-  Platform 
+  Platform,
+  Image
 } from 'react-native';
+import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 // Database & Themes
@@ -23,7 +24,7 @@ import DashboardScreen from './src/screens/DashboardScreen';
 import CustomerManagementScreen from './src/screens/CustomerManagementScreen';
 import CustomerProfileScreen from './src/screens/CustomerProfileScreen';
 import SupplierManagementScreen from './src/screens/SupplierManagementScreen';
-import OcrScreen from './src/screens/OcrScreen';
+// OCR removed
 import CalendarScreen from './src/screens/CalendarScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
@@ -186,88 +187,65 @@ export default function App() {
   // ---------------------------------------------------------------------------
   if (!currentUser) {
     return (
-      <SafeAreaView style={[styles.authContainer, { backgroundColor: colors.background }]}>
-        <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
-        <ScrollView contentContainerStyle={styles.authScroll}>
-          <View style={styles.authHeader}>
-            <View style={[styles.logoBg, { backgroundColor: colors.primary }]}>
-              <MaterialCommunityIcons name="finance" size={36} color="#FFFFFF" />
+      <SafeAreaProvider>
+        <SafeAreaView style={[styles.authContainer, { backgroundColor: colors.background }]}>
+          <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
+          <View style={styles.authUpperSection}>
+            <View style={[styles.logoBg, { backgroundColor: 'transparent' }]}>
+              <Image 
+                source={require('./image/app logo.jpg')} 
+                style={{ width: '100%', height: '100%', borderRadius: 24 }} 
+                resizeMode="cover" 
+              />
             </View>
             <Text style={[styles.authTitle, { color: colors.text }]}>JK Traders</Text>
             <Text style={[styles.authSubtitle, { color: colors.textMuted }]}>
-              Smart Ledger AI application
+              Ledger Management App
             </Text>
           </View>
 
-          {/* Selector Grid of 3 Admins */}
-          <Text style={[styles.authFieldLabel, { color: colors.text }]}>Select Admin Account</Text>
-          <View style={styles.adminSelectorGrid}>
-            {[
-              { id: 'jayakumar', name: 'Jayakumar', icon: 'account-cog' },
-              { id: 'sudhakar', name: 'Sudhakar', icon: 'account-tie' },
-              { id: 'dhivakar', name: 'Dhivakar', icon: 'account-star' }
-            ].map(admin => {
-              const selected = selectedUser === admin.id;
-              return (
-                <TouchableOpacity
-                  key={admin.id}
-                  onPress={() => setSelectedUser(admin.id)}
-                  style={[
-                    styles.adminCard,
-                    { 
-                      backgroundColor: colors.surface, 
-                      borderColor: selected ? colors.primary : colors.border,
-                      borderWidth: selected ? 2.5 : 1
-                    }
-                  ]}
-                >
-                  <MaterialCommunityIcons 
-                    name={admin.icon} 
-                    size={32} 
-                    color={selected ? colors.primary : colors.textMuted} 
-                  />
-                  <Text style={[
-                    styles.adminCardName, 
-                    { color: colors.text, fontWeight: selected ? '800' : '600' }
-                  ]}>
-                    {admin.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          {/* Bottom Card for Login Form */}
+          <View style={[styles.authBottomCard, { backgroundColor: colors.surface, ...colors.cardShadow }]}>
+            <ScrollView contentContainerStyle={styles.authBottomScroll} showsVerticalScrollIndicator={false}>
+              <Text style={[styles.authCardTitle, { color: colors.text }]}>Welcome Back</Text>
+              <Text style={[styles.authCardSubtitle, { color: colors.textMuted }]}>Please login to access your store ledger</Text>
+
+              <Text style={[styles.authFieldLabel, { color: colors.text }]}>Username</Text>
+              <TextInput
+                style={[styles.authInput, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
+                placeholder="Enter username"
+                placeholderTextColor={colors.textMuted}
+                value={selectedUser}
+                onChangeText={setSelectedUser}
+                autoCapitalize="none"
+              />
+
+              <Text style={[styles.authFieldLabel, { color: colors.text }]}>Password PIN</Text>
+              <TextInput
+                style={[styles.authInput, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
+                placeholder="••••"
+                placeholderTextColor={colors.textMuted}
+                secureTextEntry={true}
+                keyboardType="numeric"
+                maxLength={4}
+                value={pinInput}
+                onChangeText={setPinInput}
+              />
+
+              {authError.length > 0 && (
+                <Text style={styles.errorText}>{authError}</Text>
+              )}
+
+              <TouchableOpacity 
+                style={[styles.loginBtn, { backgroundColor: colors.primary, marginTop: 12 }]}
+                onPress={handleLogin}
+              >
+                <Text style={styles.loginBtnText}>Secure Login</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
-
-          {/* PIN Input Field */}
-          <View style={styles.pinSection}>
-            <Text style={[styles.authFieldLabel, { color: colors.text }]}>Enter Security PIN</Text>
-            <TextInput
-              style={[styles.pinInput, { borderColor: colors.border, color: colors.text, backgroundColor: colors.surface }]}
-              placeholder="••••"
-              placeholderTextColor={colors.textMuted}
-              keyboardType="numeric"
-              maxLength={4}
-              secureTextEntry={true}
-              value={pinInput}
-              onChangeText={setPinInput}
-            />
-
-            {authError.length > 0 && (
-              <Text style={styles.errorText}>{authError}</Text>
-            )}
-
-            <TouchableOpacity 
-              style={[styles.loginBtn, { backgroundColor: colors.primary }]}
-              onPress={handleLogin}
-            >
-              <Text style={styles.loginBtnText}>Unlock Terminal</Text>
-            </TouchableOpacity>
-
-            <Text style={[styles.hintText, { color: colors.textMuted }]}>
-              Default PIN for testing: <Text style={{ fontWeight: '700' }}>1234</Text>
-            </Text>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
+        </SafeAreaView>
+      </SafeAreaProvider>
     );
   }
 
@@ -326,15 +304,6 @@ export default function App() {
             triggerRefresh={triggerRefresh}
           />
         );
-      case 'ocr':
-        return (
-          <OcrScreen
-            theme={theme}
-            currentUser={currentUser}
-            navigateTo={(screen) => { setActiveScreen(screen); setActiveCustomerId(null); }}
-            triggerUpdate={triggerUpdate}
-          />
-        );
       case 'calendar':
         return (
           <CalendarScreen
@@ -369,128 +338,135 @@ export default function App() {
   };
 
   return (
-    <SafeAreaView style={[styles.mainContainer, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
-      
-      {/* Active screen content render */}
-      <View style={styles.screenWrapper}>
-        {renderActiveScreen()}
-      </View>
+    <SafeAreaProvider>
+      <SafeAreaView style={[styles.mainContainer, { backgroundColor: colors.background }]}>
+        <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
+        
+        {/* Active screen content render */}
+        <View style={styles.screenWrapper}>
+          {renderActiveScreen()}
+        </View>
 
-      {/* Modern bottom tab navigation bar */}
-      <View style={[styles.tabBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-        {[
-          { id: 'dashboard', label: 'Home', icon: 'view-dashboard-outline' },
-          { id: 'customers', label: 'Customers', icon: 'account-multiple-outline' },
-          { id: 'ocr', label: 'OCR Read', icon: 'camera-outline' },
-          { id: 'suppliers', label: 'Suppliers', icon: 'truck-outline' },
-          { id: 'settings', label: 'Settings', icon: 'cog-outline' }
-        ].map((tab) => {
-          const isSel = activeScreen === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => {
-                setActiveScreen(tab.id);
-                setActiveCustomerId(null);
-              }}
-            >
-              <MaterialCommunityIcons 
-                name={tab.icon} 
-                size={22} 
-                color={isSel ? colors.primary : colors.textMuted} 
-              />
-              <Text style={[
-                styles.tabLabel, 
-                { color: isSel ? colors.primary : colors.textMuted }
-              ]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* Quick Action overlay sheet for Add Pending / Record Payment */}
-      <Modal
-        visible={quickActionModal !== null}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setQuickActionModal(null)}
-      >
-        <View style={styles.modalBg}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {quickActionModal === 'addPending' ? 'Record Pending Dues' : 'Record Received Payment'}
-              </Text>
-              <TouchableOpacity onPress={() => setQuickActionModal(null)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.modalScroll}>
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Select Customer *</Text>
-              <View style={[styles.selectContainer, { borderColor: colors.border }]}>
-                <select
-                  style={{
-                    width: '100%',
-                    padding: 10,
-                    border: 'none',
-                    background: 'transparent',
-                    color: colors.text,
-                    fontSize: 14,
-                    outline: 'none',
-                  }}
-                  value={quickCustId}
-                  onChange={(e) => setQuickCustId(e.target.value)}
-                >
-                  <option value="">-- Choose Customer --</option>
-                  {customersList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} (Pending: ₹{c.pendingAmount})
-                    </option>
-                  ))}
-                </select>
-              </View>
-
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Amount (₹) *</Text>
-              <TextInput
-                style={[styles.input, { borderColor: colors.border, color: colors.text, fontSize: 18, fontWeight: '700' }]}
-                placeholder="₹ 0.00"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="numeric"
-                value={quickAmount}
-                onChangeText={setQuickAmount}
-                autoFocus={true}
-              />
-
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Notes / Remarks</Text>
-              <TextInput
-                style={[styles.input, { borderColor: colors.border, color: colors.text }]}
-                placeholder="e.g., Grocery buy, monthly clearance"
-                placeholderTextColor={colors.textMuted}
-                value={quickNotes}
-                onChangeText={setQuickNotes}
-              />
-
+        {/* Modern bottom tab navigation bar */}
+        <View style={[styles.tabBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+          {[
+            { id: 'dashboard', label: 'Home', icon: 'view-dashboard' },
+            { id: 'customers', label: 'Customers', icon: 'account-multiple' },
+            { id: 'suppliers', label: 'Suppliers', icon: 'truck' },
+            { id: 'settings', label: 'Settings', icon: 'cog' }
+          ].map((tab) => {
+            const isSel = activeScreen === tab.id;
+            return (
               <TouchableOpacity
-                onPress={handleQuickActionSave}
-                style={[
-                  styles.submitBtn, 
-                  { backgroundColor: quickActionModal === 'addPending' ? colors.danger : colors.success }
-                ]}
+                key={tab.id}
+                style={styles.tabItem}
+                onPress={() => {
+                  setActiveScreen(tab.id);
+                  setActiveCustomerId(null);
+                }}
               >
-                <Text style={styles.submitBtnText}>
-                  Save {quickActionModal === 'addPending' ? 'Dues' : 'Payment'}
+                <View style={[styles.tabIconWrapper, isSel && { backgroundColor: colors.primaryLight }]}>
+                  <MaterialCommunityIcons 
+                    name={isSel ? tab.icon : `${tab.icon}-outline`} 
+                    size={24} 
+                    color={isSel ? colors.primary : colors.textMuted} 
+                  />
+                </View>
+                <Text style={[
+                  styles.tabLabel, 
+                  { color: isSel ? colors.primary : colors.textMuted, fontWeight: isSel ? '700' : '500' }
+                ]}>
+                  {tab.label}
                 </Text>
               </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Quick Action overlay sheet for Add Pending / Record Payment */}
+        <Modal
+          visible={quickActionModal !== null}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setQuickActionModal(null)}
+        >
+          <View style={styles.modalBg}>
+            <View style={[styles.modalCard, { backgroundColor: colors.surface, maxHeight: '90%' }]}>
+              <View style={styles.modalHeader}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>
+                  {quickActionModal === 'addPending' ? 'Record Pending Dues' : 'Record Received Payment'}
+                </Text>
+                <TouchableOpacity style={[styles.modalCloseBtn, { backgroundColor: colors.background }]} onPress={() => setQuickActionModal(null)}>
+                  <Ionicons name="close" size={20} color={colors.text} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView contentContainerStyle={styles.modalScroll}>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Select Customer *</Text>
+                <View style={[styles.selectContainer, { borderColor: colors.border, backgroundColor: colors.background }]}>
+                  <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled={true}>
+                    {customersList.length === 0 ? (
+                      <Text style={{ padding: 14, color: colors.textMuted }}>No customers found</Text>
+                    ) : (
+                      customersList.map((c) => {
+                        const isSelected = quickCustId === c.id;
+                        return (
+                          <TouchableOpacity
+                            key={c.id}
+                            style={{
+                              padding: 14,
+                              backgroundColor: isSelected ? colors.primaryLight : 'transparent',
+                              borderBottomWidth: 1,
+                              borderBottomColor: colors.border
+                            }}
+                            onPress={() => setQuickCustId(c.id)}
+                          >
+                            <Text style={{ color: isSelected ? colors.primary : colors.text, fontWeight: isSelected ? '700' : '500' }}>
+                              {c.name} (Pending: ₹{c.pendingAmount})
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </View>
+
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Amount (₹) *</Text>
+                <TextInput
+                  style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background, fontSize: 20, fontWeight: '800' }]}
+                  placeholder="₹ 0.00"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="numeric"
+                  value={quickAmount}
+                  onChangeText={setQuickAmount}
+                />
+
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Notes / Remarks</Text>
+                <TextInput
+                  style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
+                  placeholder="e.g., Grocery buy, monthly clearance"
+                  placeholderTextColor={colors.textMuted}
+                  value={quickNotes}
+                  onChangeText={setQuickNotes}
+                />
+
+                <TouchableOpacity
+                  onPress={handleQuickActionSave}
+                  style={[
+                    styles.submitBtn, 
+                    { backgroundColor: quickActionModal === 'addPending' ? colors.danger : colors.success }
+                  ]}
+                >
+                  <Text style={styles.submitBtnText}>
+                    Save {quickActionModal === 'addPending' ? 'Dues' : 'Payment'}
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
             </View>
           </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+        </Modal>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
@@ -499,110 +475,105 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#F5F5F7',
   },
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    fontWeight: '600',
-    color: '#1E40AF',
+    fontWeight: '700',
+    color: '#3121B6',
   },
   authContainer: {
     flex: 1,
   },
-  authScroll: {
-    padding: SPACING.xl,
-    paddingTop: 80,
+  authUpperSection: {
     alignItems: 'center',
-  },
-  authHeader: {
-    alignItems: 'center',
-    marginBottom: 40,
+    justifyContent: 'center',
+    paddingVertical: 40,
+    flex: 1.1,
   },
   logoBg: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 90,
+    height: 90,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 20,
+    elevation: 8,
+    ...Platform.select({
+      web: { boxShadow: '0px 8px 16px rgba(0,0,0,0.15)' }
+    })
   },
   authTitle: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '900',
+    letterSpacing: -0.5,
   },
   authSubtitle: {
+    fontSize: 14,
+    fontWeight: '500',
+    marginTop: 6,
+  },
+  authBottomCard: {
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 28,
+    paddingTop: 32,
+    flex: 1.3,
+    elevation: 10,
+    ...Platform.select({
+      web: { boxShadow: '0px -4px 16px rgba(0,0,0,0.08)' }
+    })
+  },
+  authBottomScroll: {
+    paddingBottom: 40,
+  },
+  authCardTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    marginBottom: 6,
+  },
+  authCardSubtitle: {
     fontSize: 13,
     fontWeight: '500',
-    marginTop: 4,
+    marginBottom: 24,
   },
   authFieldLabel: {
     alignSelf: 'flex-start',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
-    marginBottom: 12,
+    marginBottom: 8,
   },
-  adminSelectorGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
-    marginBottom: 30,
-  },
-  adminCard: {
-    width: '31%',
-    borderRadius: 16,
-    paddingVertical: 16,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  adminCardName: {
-    fontSize: 12,
-    marginTop: 8,
-  },
-  pinSection: {
-    width: '100%',
-  },
-  pinInput: {
+  authInput: {
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 16,
+    paddingHorizontal: 16,
     paddingVertical: 14,
-    textAlign: 'center',
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: 8,
-    marginBottom: 16,
+    fontSize: 15,
+    marginBottom: 20,
   },
   errorText: {
-    color: '#EF4444',
-    fontSize: 12,
+    color: '#DC2626',
+    fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
     marginBottom: 16,
   },
   loginBtn: {
-    paddingVertical: 14,
-    borderRadius: 14,
+    paddingVertical: 18,
+    borderRadius: 20,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 3,
+    elevation: 4,
+    ...Platform.select({
+      web: { boxShadow: '0px 4px 8px rgba(49,33,182,0.2)' }
+    })
   },
   loginBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '800',
   },
-  hintText: {
-    fontSize: 11,
-    textAlign: 'center',
-    marginTop: 16,
-  },
+  
   // Main core App shell styles
   mainContainer: {
     flex: 1,
@@ -614,9 +585,10 @@ const styles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    height: 60,
+    height: 70,
     borderTopWidth: 1,
-    paddingBottom: Platform.OS === 'ios' ? 14 : 0,
+    paddingHorizontal: 16,
+    paddingBottom: Platform.OS === 'ios' ? 20 : 10,
     position: 'absolute',
     bottom: 0,
     left: 0,
@@ -627,63 +599,82 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingTop: 8,
+  },
+  tabIconWrapper: {
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+    borderRadius: 16,
+    marginBottom: 4,
   },
   tabLabel: {
-    fontSize: 9,
-    fontWeight: '600',
-    marginTop: 4,
+    fontSize: 10,
   },
+  
   // Modal layout styles
   modalBg: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
   modalCard: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: SPACING.md,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 24,
+    paddingTop: 32,
+    elevation: 10,
+    ...Platform.select({
+      web: { boxShadow: '0px -4px 16px rgba(0,0,0,0.1)' }
+    })
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 24,
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
   },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   modalScroll: {
-    paddingBottom: 40,
+    paddingBottom: 50,
   },
   fieldLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   selectContainer: {
     borderWidth: 1,
-    borderRadius: 12,
-    marginBottom: 16,
+    borderRadius: 16,
+    marginBottom: 20,
     overflow: 'hidden',
   },
   input: {
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    marginBottom: 16,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    marginBottom: 20,
   },
   submitBtn: {
-    paddingVertical: 14,
-    borderRadius: 14,
+    paddingVertical: 18,
+    borderRadius: 20,
     alignItems: 'center',
+    marginTop: 8,
   },
   submitBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
   }
 });

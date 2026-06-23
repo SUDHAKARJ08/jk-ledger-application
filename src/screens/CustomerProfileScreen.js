@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { 
   View, Text, StyleSheet, ScrollView, TouchableOpacity, 
-  Modal, TextInput, Alert, Platform, ActivityIndicator, StatusBar, SafeAreaView
+  Modal, TextInput, Alert, Platform, ActivityIndicator, StatusBar
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../styles/theme';
 import { dbService } from '../services/db';
-import { exportCustomerStatementPDF } from '../utils/pdfExport';
 
 export default function CustomerProfileScreen({ theme, customerId, onBack, currentUser, triggerUpdate }) {
   const colors = COLORS[theme];
@@ -14,7 +14,6 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
   const [customer, setCustomer] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [exporting, setExporting] = useState(false);
 
   // Transaction add modal
   const [txModalVisible, setTxModalVisible] = useState(false);
@@ -113,14 +112,7 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
     } catch { Alert.alert('Error', 'Unable to update transaction'); }
   };
 
-  const handleExportPDF = async () => {
-    setExporting(true);
-    try {
-      await exportCustomerStatementPDF(customer, transactions);
-    } catch {
-      Alert.alert('Export Failed', 'Could not generate PDF. Please try again.');
-    } finally { setExporting(false); }
-  };
+
 
   const formatCurrency = (val) =>
     '₹' + parseFloat(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -278,25 +270,8 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
             );
           })
         )}
-      </ScrollView>
 
-      {/* ── Bottom Export Button Bar ── */}
-      <View style={[styles.bottomBar, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
-        <TouchableOpacity 
-          style={[styles.bottomExportBtn, { backgroundColor: colors.primary }]} 
-          onPress={handleExportPDF} 
-          disabled={exporting}
-        >
-          {exporting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <>
-              <Ionicons name="download-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-              <Text style={styles.bottomExportBtnText}>Export PDF Statement</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
+      </ScrollView>
 
       {/* ── Action Sheet: Edit / Delete ── */}
       <Modal visible={actionSheetVisible} transparent animationType="slide" onRequestClose={() => setActionSheetVisible(false)}>
@@ -427,106 +402,88 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: SPACING.md, paddingTop: Platform.OS === 'ios' ? 16 : 12, marginBottom: 6,
+    paddingHorizontal: 24, paddingTop: Platform.OS === 'ios' ? 16 : 16, marginBottom: 16,
   },
-  backBtn: { padding: 4 },
+  backBtn: { padding: 8, marginLeft: -8 },
   headerCenter: {
     flex: 1, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', marginHorizontal: 12,
   },
-  headerTitle: { fontSize: 17, fontWeight: '800', maxWidth: '85%' },
-  exportBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 20, fontWeight: '800', maxWidth: '85%', textAlign: 'center' },
+  exportBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 
-  scrollContent: { padding: 8, paddingBottom: 100 },
+  scrollContent: { padding: 24, paddingBottom: 100 },
 
   // Balance card
-  balanceCard: { borderRadius: 14, borderWidth: 1, padding: 10, marginBottom: 10 },
-  balanceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  balanceLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
-  balanceAmount: { fontSize: 20, fontWeight: '800', marginTop: 1 },
-  statusBadge: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2, paddingHorizontal: 6, borderRadius: 6, gap: 4 },
-  statusText: { fontSize: 9, fontWeight: '800' },
-  infoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, borderTopWidth: 1, paddingTop: 8 },
-  infoItem: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '48%' },
-  infoText: { fontSize: 10, fontWeight: '500', flexShrink: 1 },
+  balanceCard: {
+    borderRadius: 24, borderWidth: 0, padding: 24, marginBottom: 24,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.03, shadowRadius: 10, elevation: 2,
+  },
+  balanceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  balanceLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
+  balanceAmount: { fontSize: 32, fontWeight: '900', marginTop: 4, letterSpacing: -1 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 12, gap: 6 },
+  statusText: { fontSize: 11, fontWeight: '800' },
+  infoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, borderTopWidth: 1, paddingTop: 16 },
+  infoItem: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '48%' },
+  infoText: { fontSize: 13, fontWeight: '500', flexShrink: 1 },
 
   // Actions
-  actionGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10, gap: 8 },
-  actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 10 },
-  actionBtnText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+  actionGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 24, gap: 12 },
+  actionBtn: { 
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', 
+    paddingVertical: 14, borderRadius: 20,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 3
+  },
+  actionBtnText: { color: '#FFF', fontSize: 14, fontWeight: '800' },
 
   // Ledger header
-  ledgerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  sectionTitle: { fontSize: 13, fontWeight: '800' },
-  tapHint: { fontSize: 9, fontWeight: '500' },
+  ledgerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  sectionTitle: { fontSize: 18, fontWeight: '800' },
+  tapHint: { fontSize: 12, fontWeight: '600' },
 
   // Tx cards (no timeline dots/lines)
   txCard: {
-    borderRadius: 10, borderWidth: 1, marginBottom: 5,
-    overflow: 'hidden',
+    borderRadius: 20, borderWidth: 0, marginBottom: 12, padding: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.03, shadowRadius: 8, elevation: 1,
   },
-  txTypePill: { paddingVertical: 2, paddingHorizontal: 8 },
-  txTypePillText: { fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
-  txCardBody: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6 },
+  txTypePill: { alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 10, marginBottom: 12 },
+  txTypePillText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  txCardBody: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   txCardLeft: { flex: 1 },
   txCardRight: { alignItems: 'flex-end' },
-  txAmount: { fontSize: 14, fontWeight: '800' },
-  txNotes: { fontSize: 10, marginTop: 1, fontWeight: '500' },
-  txDate: { fontSize: 10, fontWeight: '600' },
-  txBy: { fontSize: 9, marginTop: 1 },
+  txAmount: { fontSize: 18, fontWeight: '900' },
+  txNotes: { fontSize: 12, marginTop: 4, fontWeight: '500' },
+  txDate: { fontSize: 12, fontWeight: '600' },
+  txBy: { fontSize: 11, marginTop: 2, fontWeight: '500' },
 
-  emptyBox: { borderRadius: 14, borderWidth: 1, padding: 28, alignItems: 'center' },
-  emptyText: { fontSize: 13, marginTop: 8 },
+  emptyBox: { borderRadius: 24, borderWidth: 0, padding: 32, alignItems: 'center', justifyContent: 'center' },
+  emptyText: { fontSize: 14, marginTop: 12, fontWeight: '500' },
 
   // Action sheet (bottom)
-  sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheetCard: { borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 32 },
-  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#CCC', alignSelf: 'center', marginBottom: 16 },
-  sheetTitle: { fontSize: 15, fontWeight: '800', marginBottom: 2 },
-  sheetSub: { fontSize: 12, marginBottom: 14 },
-  sheetDivider: { height: 1, marginBottom: 10 },
-  sheetAction: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
-  sheetActionText: { fontSize: 15, fontWeight: '600' },
-  sheetCancelBtn: { borderTopWidth: 1, marginTop: 8, paddingTop: 14, alignItems: 'center' },
-  sheetCancelText: { fontSize: 14, fontWeight: '600' },
+  sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  sheetCard: { borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: 40 },
+  sheetHandle: { width: 40, height: 5, borderRadius: 2.5, backgroundColor: '#E5E7EB', alignSelf: 'center', marginBottom: 24 },
+  sheetTitle: { fontSize: 18, fontWeight: '800', marginBottom: 4 },
+  sheetSub: { fontSize: 13, marginBottom: 20 },
+  sheetDivider: { height: 1, marginBottom: 12 },
+  sheetAction: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16 },
+  sheetActionText: { fontSize: 16, fontWeight: '700' },
+  sheetCancelBtn: { borderTopWidth: 1, marginTop: 12, paddingTop: 16, alignItems: 'center' },
+  sheetCancelText: { fontSize: 15, fontWeight: '700' },
 
   // Modals
-  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: SPACING.md, paddingBottom: 36 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
-  modalTitle: { fontSize: 16, fontWeight: '800' },
-  fieldLabel: { fontSize: 11, fontWeight: '600', marginBottom: 6 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, marginBottom: 14 },
-  payModeRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  payModeBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, alignItems: 'center' },
-  payModeTxt: { fontSize: 13, fontWeight: '700' },
-  submitBtn: { paddingVertical: 13, borderRadius: 12, alignItems: 'center', marginTop: 4 },
-  submitBtnText: { color: '#FFF', fontSize: 14, fontWeight: '700' },
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  modalCard: { borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: 40 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
+  modalTitle: { fontSize: 20, fontWeight: '800' },
+  fieldLabel: { fontSize: 13, fontWeight: '700', marginBottom: 8 },
+  input: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, marginBottom: 20 },
+  payModeRow: { flexDirection: 'row', gap: 12, marginBottom: 24 },
+  payModeBtn: { flex: 1, paddingVertical: 12, borderRadius: 16, borderWidth: 1, alignItems: 'center' },
+  payModeTxt: { fontSize: 14, fontWeight: '700' },
+  submitBtn: { paddingVertical: 18, borderRadius: 20, alignItems: 'center', marginTop: 8 },
+  submitBtnText: { color: '#FFF', fontSize: 15, fontWeight: '800' },
 
-  // Bottom Export Bar Styles
-  bottomBar: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bottomExportBtn: {
-    width: '100%',
-    paddingVertical: 13,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  bottomExportBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  submitBtnText: { color: '#FFF', fontSize: 15, fontWeight: '800' },
 });

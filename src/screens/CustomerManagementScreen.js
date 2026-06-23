@@ -14,13 +14,13 @@ import {
   Alert,
   Animated,
   StatusBar,
-  SafeAreaView
+  ActivityIndicator
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as Contacts from 'expo-contacts';
+import * as Contacts from 'expo-contacts/legacy';
 import { COLORS, TYPOGRAPHY, SPACING } from '../styles/theme';
 import { dbService } from '../services/db';
-import { exportAllCustomersPendingPDF } from '../utils/pdfExport';
 
 export default function CustomerManagementScreen({ 
   theme, onSelectCustomer, triggerRefresh, currentUser, initialFilter, setInitialFilter
@@ -33,11 +33,7 @@ export default function CustomerManagementScreen({
   const [activeFilter, setActiveFilter] = useState(initialFilter || 'all');
   const [loading, setLoading] = useState(true);
   
-  // Date modal state for exporting pendings
-  const [dateModalVisible, setDateModalVisible] = useState(false);
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [exporting, setExporting] = useState(false);
+
   
   // Long-press context menu
   const [contextMenu, setContextMenu] = useState(null); // { customer }
@@ -340,25 +336,7 @@ export default function CustomerManagementScreen({
     }
   };
 
-  const handleExportPendings = async () => {
-    try {
-      setExporting(true);
-      const transactionsDict = {};
-      for (const customer of customers) {
-        if (customer.pendingAmount > 0) {
-          const txs = await dbService.getCustomerTransactions(customer.id);
-          transactionsDict[customer.id] = txs;
-        }
-      }
-      await exportAllCustomersPendingPDF(customers, startDate, endDate, transactionsDict);
-      setDateModalVisible(false);
-    } catch (err) {
-      console.error(err);
-      Alert.alert('Export Failed', 'Could not export pending customers.');
-    } finally {
-      setExporting(false);
-    }
-  };
+
 
   const isOverdue = (customer) => {
     if (customer.pendingAmount <= 0) return false;
@@ -426,13 +404,6 @@ export default function CustomerManagementScreen({
       <View style={[styles.header]}>
         <Text style={[styles.title, { color: colors.text }]}>Customers Ledger</Text>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <TouchableOpacity 
-            style={[styles.exportIconBtn, { backgroundColor: colors.primaryLight }]}
-            onPress={handleLoadContacts}
-          >
-            <Ionicons name="people-outline" size={20} color={colors.primary} />
-          </TouchableOpacity>
-
           <TouchableOpacity 
             style={[styles.addBtn, { backgroundColor: colors.primary }]}
             onPress={() => setModalVisible(true)}
@@ -531,6 +502,10 @@ export default function CustomerManagementScreen({
                     {formatCurrency(item.pendingAmount)}
                   </Text>
                 </View>
+                
+                <TouchableOpacity onPress={() => setContextMenu({ customer: item })} style={{ padding: 4, marginLeft: 8 }}>
+                  <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
+                </TouchableOpacity>
               </View>
 
               <View style={styles.cardFooter}>
@@ -557,25 +532,11 @@ export default function CustomerManagementScreen({
         }}
       />
 
-      {/* Sticky Bottom Actions Container */}
-      <View style={[styles.bottomActionsContainer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-        <TouchableOpacity 
-          style={[styles.bottomExportBtn, { backgroundColor: colors.primary }]}
-          onPress={() => setDateModalVisible(true)}
-        >
-          <Ionicons name="download-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-          <Text style={styles.bottomExportBtnText}>Export Outstanding Ledger (PDF)</Text>
-        </TouchableOpacity>
-      </View>
 
-      {/* ── Add Customer Modal ── */}
-      <Modal
-        visible={modalVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={styles.modalBg}>
+
+      {/* ── Add Customer Overlay ── */}
+      {modalVisible && (
+        <View style={styles.absoluteModalBg}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Add New Customer</Text>
@@ -585,6 +546,15 @@ export default function CustomerManagementScreen({
             </View>
 
             <ScrollView contentContainerStyle={styles.modalScroll} showsVerticalScrollIndicator={false}>
+              
+              <TouchableOpacity 
+                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 16, backgroundColor: colors.primaryLight, marginBottom: 20 }}
+                onPress={handleLoadContacts}
+              >
+                <Ionicons name="people" size={18} color={colors.primary} style={{ marginRight: 8 }} />
+                <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '700' }}>Import from Contacts</Text>
+              </TouchableOpacity>
+
               <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Customer Name *</Text>
               <TextInput
                 style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
@@ -665,16 +635,11 @@ export default function CustomerManagementScreen({
             </ScrollView>
           </View>
         </View>
-      </Modal>
+      )}
 
-      {/* ── Edit Customer Modal ── */}
-      <Modal
-        visible={editModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setEditModal(false)}
-      >
-        <View style={styles.modalBg}>
+      {/* ── Edit Customer Overlay ── */}
+      {editModal && (
+        <View style={styles.absoluteModalBg}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Edit Customer</Text>
@@ -748,71 +713,13 @@ export default function CustomerManagementScreen({
             </ScrollView>
           </View>
         </View>
-      </Modal>
+      )}
 
-      {/* ── Export Pendings Date Selection Modal ── */}
-      <Modal
-        visible={dateModalVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setDateModalVisible(false)}
-      >
-        <View style={styles.modalBg}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Export Pending Statement</Text>
-              <TouchableOpacity onPress={() => setDateModalVisible(false)}>
-                <Ionicons name="close" size={22} color={colors.text} />
-              </TouchableOpacity>
-            </View>
 
-            <ScrollView contentContainerStyle={styles.modalScroll} showsVerticalScrollIndicator={false}>
-              <Text style={[styles.modalDesc, { color: colors.textMuted }]}>
-                Select the billing date range to retrieve pending dues customer details. Leave blank to retrieve all outstanding dues.
-              </Text>
 
-              <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Start Date (YYYY-MM-DD)</Text>
-              <TextInput
-                style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={colors.textMuted}
-                value={startDate}
-                onChangeText={setStartDate}
-              />
-
-              <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>End Date (YYYY-MM-DD)</Text>
-              <TextInput
-                style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={colors.textMuted}
-                value={endDate}
-                onChangeText={setEndDate}
-              />
-
-              <TouchableOpacity
-                onPress={handleExportPendings}
-                style={[styles.submitBtn, { backgroundColor: colors.primary, marginTop: 10 }]}
-                disabled={exporting}
-              >
-                {exporting ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.submitBtnText}>Download PDF Statement</Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Import Contacts Modal */}
-      <Modal
-        visible={contactsModalVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setContactsModalVisible(false)}
-      >
-        <View style={styles.modalBg}>
+      {/* Import Contacts Overlay */}
+      {contactsModalVisible && (
+        <View style={styles.absoluteModalBg}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface, height: '80%' }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Import from Contacts</Text>
@@ -875,7 +782,7 @@ export default function CustomerManagementScreen({
             />
           </View>
         </View>
-      </Modal>
+      )}
 
     </View>
     </View>
@@ -883,113 +790,298 @@ export default function CustomerManagementScreen({
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  container: { flex: 1 },
-  /* Context menu */
-  contextOverlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.45)', zIndex: 999,
-    justifyContent: 'center', alignItems: 'center',
+
+  safeArea: {
+    flex: 1,
   },
-  contextBox: {
-    width: 260, borderRadius: 18, borderWidth: 1,
-    paddingVertical: 8, paddingHorizontal: 16,
-    elevation: 10,
+  container: {
+    flex: 1,
   },
-  contextName: { fontSize: 14, fontWeight: '700', paddingVertical: 10, textAlign: 'center' },
-  contextDivider: { height: 1, marginBottom: 4 },
-  contextAction: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 12, gap: 10,
-  },
-  contextActionText: { fontSize: 14, fontWeight: '600' },
-  contextCancelBtn: {
-    borderTopWidth: 1, marginTop: 4, paddingTop: 12, paddingBottom: 8, alignItems: 'center',
-  },
-  contextCancelText: { fontSize: 13, fontWeight: '600' },
-  /* Header */
   header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: SPACING.md, paddingTop: Platform.OS === 'ios' ? 16 : 12, marginBottom: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 16,
   },
-  title: { fontSize: 19, fontWeight: '800' },
+  title: {
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
   addBtn: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 7, paddingHorizontal: 12, borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    shadowColor: '#3121B6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  addBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  /* Search */
+  addBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  submitBtn: {
+    paddingVertical: 18,
+    borderRadius: 20,
+    alignItems: 'center',
+    marginTop: 12,
+    shadowColor: '#3121B6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  submitBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  exportIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   searchBar: {
-    flexDirection: 'row', alignItems: 'center',
-    marginHorizontal: SPACING.md, marginVertical: 8,
-    paddingHorizontal: 12, height: 42, borderRadius: 12, borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 24,
+    marginBottom: 16,
+    paddingHorizontal: 16,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 0,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
   },
-  searchInput: { flex: 1, fontSize: 13, height: '100%' },
-  /* Filters */
-  filtersWrapper: { marginBottom: 6 },
-  filtersRow: { paddingLeft: SPACING.md, paddingRight: 8 },
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  filtersWrapper: {
+    marginBottom: 16,
+  },
+  filtersRow: {
+    paddingHorizontal: 24,
+    gap: 8,
+  },
   filterItem: {
-    paddingVertical: 5, paddingHorizontal: 12,
-    borderRadius: 10, borderWidth: 1, marginRight: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
   },
-  filterLabel: { fontSize: 11, fontWeight: '600' },
-  /* List */
-  listContent: { paddingHorizontal: SPACING.md, paddingBottom: 160, paddingTop: 4 },
+  filterLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  listContent: {
+    paddingHorizontal: 24,
+    paddingBottom: 8,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+  },
+  emptyText: {
+    marginTop: 16,
+    fontSize: 15,
+    fontWeight: '500',
+  },
   card: {
-    borderRadius: 14, borderWidth: 1,
-    paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8,
+    borderRadius: 24,
+    padding: 20,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.03,
+    shadowRadius: 10,
+    elevation: 2,
+    borderWidth: 0,
   },
   cardHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
   },
-  nameRow: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 },
-  custName: { fontSize: 14, fontWeight: '700', flexShrink: 1 },
-  badge: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 8 },
-  badgeText: { fontSize: 12, fontWeight: '700' },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 12,
+  },
+  custName: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  badge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  badgeText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
   cardFooter: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    marginTop: 8, paddingTop: 6,
-    borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.04)',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  contactRow: { flexDirection: 'row', alignItems: 'center' },
-  rightRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardSub: { fontSize: 10, fontWeight: '500' },
-  overdueBadge: { paddingVertical: 2, paddingHorizontal: 5, borderRadius: 4 },
-  overdueText: { color: '#FFFFFF', fontSize: 8, fontWeight: '800' },
-  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
-  emptyText: { fontSize: 13, marginTop: 10, textAlign: 'center' },
-  /* Modals */
-  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: SPACING.md, maxHeight: '92%' },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  rightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cardSub: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  overdueBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  overdueText: {
+    color: '#FFF',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+
+  contextOverlay: {
+    position: 'absolute',
+    top: 0, bottom: 0, left: 0, right: 0,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 100,
+  },
+  contextBox: {
+    width: '80%',
+    borderRadius: 24,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  contextName: {
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+    paddingVertical: 8,
+  },
+  contextDivider: {
+    height: 1,
+    marginVertical: 8,
+  },
+  contextAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    gap: 12,
+  },
+  contextActionText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  contextCancelBtn: {
+    marginTop: 8,
+    borderTopWidth: 1,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  contextCancelText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  modalBg: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 24,
+    paddingTop: 32,
+    maxHeight: '85%',
+  },
   modalHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
   },
-  modalTitle: { fontSize: 17, fontWeight: '800' },
-  modalScroll: { paddingBottom: 40 },
-  fieldLabel: { fontSize: 11, fontWeight: '600', marginBottom: 5 },
-  oldBalRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 0 },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  modalDesc: {
+    fontSize: 14,
+    marginBottom: 24,
+    lineHeight: 20,
+  },
+  modalScroll: {
+    paddingBottom: 40,
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
   input: {
-    borderWidth: 1, borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 9,
-    fontSize: 14, marginBottom: 14,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    marginBottom: 20,
+  },
+  formRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  formCol: {
+    width: '100%',
+  },
+  oldBalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
   },
   switchRow: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginBottom: 22,
-  },
-  submitBtn: { paddingVertical: 13, borderRadius: 12, alignItems: 'center' },
-  submitBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  formRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
-  formCol: { flex: 1 },
-  exportIconBtn: {
-    width: 36, height: 36, borderRadius: 18,
-    justifyContent: 'center', alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
   },
   exportBtnHeader: {
     flexDirection: 'row', alignItems: 'center',
     paddingVertical: 7, paddingHorizontal: 12, borderRadius: 10,
   },
-  modalDesc: { fontSize: 12, lineHeight: 18, marginBottom: 16 },
   contactItem: {
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -1020,19 +1112,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   bottomActionsContainer: {
-    paddingHorizontal: SPACING.md,
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 84 : 70,
-    borderTopWidth: 1,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
     position: 'absolute',
-    bottom: 0,
+    bottom: 70,
     left: 0,
     right: 0,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0,0,0,0.05)',
     zIndex: 5,
   },
   bottomExportBtn: {
@@ -1047,5 +1134,15 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+  absoluteModalBg: {
+    position: 'absolute',
+    top: 0,
+    bottom: 70,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+    zIndex: 1000,
   },
 });

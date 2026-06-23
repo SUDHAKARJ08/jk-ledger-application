@@ -1,27 +1,27 @@
 export const COLORS = {
   light: {
-    primary: '#1E40AF',      // Deep Royal Blue (Banking feel)
-    primaryLight: '#EFF6FF', // Light blue background
-    success: '#059669',      // Payment green (Successful collections)
-    successLight: '#ECFDF5', // Light green background
-    danger: '#DC2626',       // Overdue red (Alerts)
-    dangerLight: '#FEF2F2',  // Light red background
-    warning: '#D97706',      // Warning orange (Partial payments)
-    warningLight: '#FFFBEB', // Light orange background
-    info: '#2563EB',         // Info blue
-    infoLight: '#F0F9FF',
-    background: '#F1F5F9',   // Cool light grey
-    surface: '#FFFFFF',      // White cards/menus
-    text: '#0F172A',         // Slate 900
-    textMuted: '#64748B',    // Slate 500
-    border: '#E2E8F0',       // Slate 200
-    divider: '#F1F5F9',
+    primary: '#3121B6',      // Indigo/Purple from screenshot
+    primaryLight: '#E8E6FC', // Light indigo background
+    success: '#059669',      
+    successLight: '#ECFDF5', 
+    danger: '#DC2626',       
+    dangerLight: '#FEF2F2',  
+    warning: '#D97706',      
+    warningLight: '#FFFBEB', 
+    info: '#3B82F6',         
+    infoLight: '#EFF6FF',
+    background: '#F5F5F7',   // Very light grey background
+    surface: '#FFFFFF',      // White cards
+    text: '#111111',         // High contrast black
+    textMuted: '#8E8E93',    // Light grey text
+    border: '#E5E5EA',       // iOS style subtle border
+    divider: '#F5F5F7',
     cardShadow: {
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.06,
-      shadowRadius: 10,
-      elevation: 2,
+      shadowColor: '#000000',
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.05,
+      shadowRadius: 16,
+      elevation: 3,
     }
   },
   dark: {

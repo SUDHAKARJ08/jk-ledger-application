@@ -9,13 +9,12 @@ import {
   Modal, 
   ScrollView, 
   Platform,
-  StatusBar,
-  SafeAreaView
+  StatusBar
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, TYPOGRAPHY, SPACING } from '../styles/theme';
 import { dbService } from '../services/db';
-import { exportSupplierStatementPDF } from '../utils/pdfExport';
 
 export default function SupplierManagementScreen({ theme, currentUser, triggerUpdate, triggerRefresh }) {
   const colors = COLORS[theme];
@@ -36,9 +35,11 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
   const [newSup, setNewSup] = useState({
     name: '',
     phone: '',
-    address: '',
-    weeklyDueDay: 'Monday'
+    address: ''
   });
+
+  const [editSupplierModal, setEditSupplierModal] = useState(false);
+  const [editSup, setEditSup] = useState(null);
 
   // Supplier transaction modal
   const [txModalVisible, setTxModalVisible] = useState(false);
@@ -52,7 +53,6 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
   const [editNotes, setEditNotes] = useState('');
   const [selectedTx, setSelectedTx] = useState(null);
   const [actionSheetVisible, setActionSheetVisible] = useState(false);
-  const [exporting, setExporting] = useState(false);
 
   // Delete transaction confirmation
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -136,8 +136,7 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
       const created = await dbService.addSupplier({
         name: newSup.name,
         phone: newSup.phone,
-        address: newSup.address,
-        weeklyDueDay: newSup.weeklyDueDay
+        address: newSup.address
       });
 
       await dbService.addAuditLog({
@@ -149,12 +148,73 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
       });
 
       setAddSupplierModal(false);
-      setNewSup({ name: '', phone: '', address: '', weeklyDueDay: 'Monday' });
+      setNewSup({ name: '', phone: '', address: '' });
       await loadSuppliers();
       triggerUpdate();
     } catch (err) {
       alert('Error adding supplier.');
     }
+  };
+
+  const handleEditSupplier = async () => {
+    if (!editSup.name.trim()) {
+      alert('Supplier name is required');
+      return;
+    }
+    try {
+      await dbService.updateSupplier(editSup.id, {
+        name: editSup.name,
+        phone: editSup.phone,
+        address: editSup.address
+      });
+      await dbService.addAuditLog({
+        operation: 'UPDATE',
+        entity: 'supplier',
+        entityId: editSup.id,
+        newValue: editSup,
+        editedBy: currentUser?.name || 'admin'
+      });
+      setEditSupplierModal(false);
+      setEditSup(null);
+      await loadSupplierProfile(selectedSupplier.id);
+      await loadSuppliers();
+      triggerUpdate();
+    } catch (err) {
+      alert('Error updating supplier.');
+    }
+  };
+
+  const handleDeleteSupplier = async (supplier) => {
+    Alert.alert(
+      'Delete Supplier',
+      `Delete "${supplier.name}"? This will soft-delete the record.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await dbService.deleteSupplier(supplier.id, currentUser?.name || 'admin');
+              await dbService.addAuditLog({
+                operation: 'SOFT_DELETE',
+                entity: 'supplier',
+                entityId: supplier.id,
+                oldValue: supplier,
+                newValue: { isDeleted: 1 },
+                editedBy: currentUser?.name || 'admin'
+              });
+              setSelectedSupplierId(null);
+              setSelectedSupplier(null);
+              await loadSuppliers();
+              triggerUpdate();
+            } catch (err) {
+              alert('Could not delete supplier.');
+            }
+          }
+        }
+      ]
+    );
   };
 
   const handleAddTransaction = async () => {
@@ -248,16 +308,7 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
     }
   };
 
-  const handleExportPDF = async () => {
-    setExporting(true);
-    try {
-      await exportSupplierStatementPDF(selectedSupplier, supplierTransactions);
-    } catch (err) {
-      alert('Export Failed. Could not generate PDF.');
-    } finally {
-      setExporting(false);
-    }
-  };
+
 
   const formatCurrency = (val) => {
     return '₹' + parseFloat(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -280,12 +331,15 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
           <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
             {selectedSupplier.name}
           </Text>
-          <TouchableOpacity style={styles.exportBtn} onPress={handleExportPDF} disabled={exporting}>
-            {exporting
-              ? <ActivityIndicator size="small" color={colors.primary} />
-              : <Ionicons name="download-outline" size={20} color={colors.primary} />
-            }
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            <TouchableOpacity onPress={() => { setEditSup({ ...selectedSupplier }); setEditSupplierModal(true); }}>
+              <Ionicons name="pencil-outline" size={20} color={colors.primary} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleDeleteSupplier(selectedSupplier)}>
+              <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            </TouchableOpacity>
+
+          </View>
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContentCompact} showsVerticalScrollIndicator={false}>
@@ -304,12 +358,12 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
                 { backgroundColor: overdue ? colors.warningLight : colors.successLight }
               ]}>
                 <Ionicons 
-                  name={overdue ? "calendar-outline" : "checkmark-circle"} 
+                  name={overdue ? "alert-circle-outline" : "checkmark-circle"} 
                   size={12} 
                   color={overdue ? colors.warning : colors.success} 
                 />
                 <Text style={[styles.statusTextCompact, { color: overdue ? colors.warning : colors.success }]}>
-                  {overdue ? `DUE ${selectedSupplier.weeklyDueDay.toUpperCase()}` : 'ALL PAID'}
+                  {overdue ? 'PAYABLE' : 'ALL PAID'}
                 </Text>
               </View>
             </View>
@@ -650,9 +704,6 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
               <View style={styles.cardHeader}>
                 <View>
                   <Text style={[styles.custName, { color: colors.text }]}>{item.name}</Text>
-                  <Text style={[styles.weeklyLabel, { color: colors.textMuted }]}>
-                    Weekly Due: <Text style={{ color: colors.primary, fontWeight: '700' }}>{item.weeklyDueDay}</Text>
-                  </Text>
                 </View>
                 <View style={[
                   styles.badge, 
@@ -680,14 +731,9 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
         }}
       />
 
-      {/* Add Supplier Modal */}
-      <Modal
-        visible={addSupplierModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setAddSupplierModal(false)}
-      >
-        <View style={styles.modalBg}>
+      {/* Add Supplier Overlay */}
+      {addSupplierModal && (
+        <View style={styles.absoluteModalBg}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Add New Supplier</Text>
@@ -732,30 +778,6 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
                 </View>
               </View>
 
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Weekly Due Day (Payment settlement day)</Text>
-              <View style={styles.weeklyDayRow}>
-                {['Monday', 'Wednesday', 'Friday', 'Saturday'].map((day) => {
-                  const selected = newSup.weeklyDueDay === day;
-                  return (
-                    <TouchableOpacity
-                      key={day}
-                      onPress={() => setNewSup({ ...newSup, weeklyDueDay: day })}
-                      style={[
-                        styles.daySelector,
-                        { 
-                          backgroundColor: selected ? colors.primary : colors.background,
-                          borderColor: selected ? colors.primary : colors.border
-                        }
-                      ]}
-                    >
-                      <Text style={[styles.daySelectorText, { color: selected ? '#FFFFFF' : colors.text }]}>
-                        {day.substring(0, 3)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
               <TouchableOpacity
                 onPress={handleCreateSupplier}
                 style={[styles.submitBtn, { backgroundColor: colors.primary, marginTop: 12 }]}
@@ -765,14 +787,71 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
             </ScrollView>
           </View>
         </View>
-      </Modal>
+      )}
+
+      {/* Edit Supplier Overlay */}
+      {editSupplierModal && (
+        <View style={styles.absoluteModalBg}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Edit Supplier</Text>
+              <TouchableOpacity onPress={() => setEditSupplierModal(false)}>
+                <Ionicons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.modalScroll}>
+              <Text style={[styles.fieldLabel, { color: colors.text }]}>Supplier/Wholesaler Name *</Text>
+              <TextInput
+                style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
+                placeholder="Business name"
+                placeholderTextColor={colors.textMuted}
+                value={editSup?.name || ''}
+                onChangeText={(t) => setEditSup({ ...editSup, name: t })}
+              />
+
+              <View style={styles.formRow}>
+                <View style={styles.formCol}>
+                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Phone Number</Text>
+                  <TextInput
+                    style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
+                    placeholder="10 digits"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="phone-pad"
+                    maxLength={10}
+                    value={editSup?.phone || ''}
+                    onChangeText={(t) => setEditSup({ ...editSup, phone: t.replace(/[^0-9]/g, '') })}
+                  />
+                </View>
+
+                <View style={styles.formCol}>
+                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Address</Text>
+                  <TextInput
+                    style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
+                    placeholder="Location"
+                    placeholderTextColor={colors.textMuted}
+                    value={editSup?.address || ''}
+                    onChangeText={(t) => setEditSup({ ...editSup, address: t })}
+                  />
+                </View>
+              </View>
+
+              <TouchableOpacity onPress={handleEditSupplier} style={[styles.submitBtn, { backgroundColor: colors.primary, marginTop: 12 }]}>
+                <Text style={styles.submitBtnText}>Save Changes</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      )}
     </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
+  safeArea: {
+    flex: 1,
+  },
   container: {
     flex: 1,
   },
@@ -780,86 +859,120 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingTop: Platform.OS === 'ios' ? 16 : 12,
-    marginBottom: 8,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 16,
   },
   title: {
-    fontSize: 20,
+    fontSize: 28,
     fontWeight: '800',
+    letterSpacing: -0.5,
   },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    shadowColor: '#3121B6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
   addBtnText: {
     color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  exportIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: SPACING.md,
-    marginVertical: 10,
-    paddingHorizontal: 12,
+    marginHorizontal: 24,
+    marginBottom: 16,
+    paddingHorizontal: 16,
     height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 24,
+    borderWidth: 0,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    height: '100%',
+    fontSize: 15,
+    fontWeight: '500',
   },
   filtersWrapper: {
-    marginBottom: 8,
+    marginBottom: 16,
   },
   filtersRow: {
-    paddingLeft: SPACING.md,
+    paddingHorizontal: 24,
+    gap: 8,
     flexDirection: 'row',
   },
   filterItem: {
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
     borderWidth: 1,
     marginRight: 6,
   },
   filterLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
   },
   listContent: {
-    paddingHorizontal: SPACING.md,
-    paddingBottom: 100,
+    paddingHorizontal: 24,
+    paddingBottom: 120,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+  },
+  emptyText: {
+    marginTop: 16,
+    fontSize: 15,
+    fontWeight: '500',
   },
   card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: SPACING.md,
-    marginBottom: 12,
+    borderRadius: 24,
+    padding: 20,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.03,
+    shadowRadius: 10,
+    elevation: 2,
+    borderWidth: 0,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
   custName: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   weeklyLabel: {
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 4,
   },
   badge: {
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 12,
   },
   badgeText: {
     fontSize: 13,
@@ -869,112 +982,129 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: 16,
     borderTopWidth: 1,
     borderTopColor: 'rgba(0,0,0,0.03)',
-    paddingTop: 8,
+    paddingTop: 12,
   },
   contactRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   cardSub: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '500',
   },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-  },
-  emptyText: {
-    fontSize: 14,
-    marginTop: 12,
-    textAlign: 'center',
-  },
+  // Modal layout
   modalBg: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
   modalCard: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: SPACING.md,
-    maxHeight: '90%',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 24,
+    paddingTop: 32,
+    maxHeight: '85%',
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 24,
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
   },
   modalScroll: {
     paddingBottom: 40,
   },
   fieldLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   input: {
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    marginBottom: 16,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    marginBottom: 20,
+  },
+  formRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  formCol: {
+    width: '48%',
   },
   weeklyDayRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 20,
+    marginBottom: 24,
   },
   daySelector: {
     width: '23%',
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 12,
+    borderRadius: 16,
     borderWidth: 1,
     alignItems: 'center',
   },
   daySelectorText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
   submitBtn: {
-    paddingVertical: 14,
-    borderRadius: 14,
+    paddingVertical: 18,
+    borderRadius: 20,
     alignItems: 'center',
+    marginTop: 12,
+    shadowColor: '#3121B6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
   submitBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '800',
   },
+  
   // Selected Profile Styles
   backBtn: {
-    padding: 6,
+    padding: 8,
+    marginLeft: -8,
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
     flex: 1,
     textAlign: 'center',
   },
-  scrollContent: {
-    padding: SPACING.md,
-    paddingBottom: 80,
+  scrollContentCompact: {
+    padding: 24,
+    paddingBottom: 100,
   },
-  balanceCard: {
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: SPACING.lg,
-    alignItems: 'center',
-    marginBottom: SPACING.lg,
+  balanceCardCompact: {
+    borderRadius: 24,
+    borderWidth: 0,
+    padding: 20,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.03,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  balanceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
   balanceLabel: {
     fontSize: 12,
@@ -982,32 +1112,29 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  balanceAmount: {
-    fontSize: 34,
-    fontWeight: '800',
-    marginVertical: 8,
+  balanceAmountCompact: {
+    fontSize: 32,
+    fontWeight: '900',
+    marginVertical: 4,
+    letterSpacing: -1,
   },
-  statusRow: {
+  statusBadgeCompact: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    gap: 6,
   },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-  },
-  statusText: {
-    fontSize: 10,
+  statusTextCompact: {
+    fontSize: 11,
     fontWeight: '800',
-    marginLeft: 4,
   },
-  detailsSection: {
+  detailsSectionCompact: {
     borderTopWidth: 1,
     width: '100%',
     paddingTop: 16,
+    marginTop: 12,
   },
   detailRow: {
     flexDirection: 'row',
@@ -1018,207 +1145,232 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  actionGrid: {
+  actionGridCompact: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: SPACING.lg,
+    marginBottom: 24,
+    gap: 12,
   },
-  profileActionBtn: {
-    width: '48%',
+  profileActionBtnCompact: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 14,
+    paddingVertical: 14,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
   },
   actionBtnText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  sectionTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '800',
-    marginBottom: 12,
+  },
+  ledgerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  sectionTitleCompact: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  tapHint: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   timelineContainer: {
     width: '100%',
   },
-  emptyTimeline: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 24,
+  emptyTimelineCompact: {
+    borderRadius: 24,
+    borderWidth: 0,
+    padding: 32,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyTimelineText: {
-    fontSize: 13,
-    marginTop: 8,
+    fontSize: 14,
+    marginTop: 12,
     textAlign: 'center',
+    fontWeight: '500',
   },
-  timelineItem: {
-    flexDirection: 'row',
-    marginBottom: 16,
+  txCardCompact: {
+    borderRadius: 20,
+    borderWidth: 0,
+    marginBottom: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
   },
-  timelineConnector: {
-    width: 24,
-    alignItems: 'center',
-    marginRight: 8,
+  txTypePill: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    marginBottom: 12,
   },
-  timelineDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginTop: 18,
-    zIndex: 1,
-  },
-  timelineLine: {
-    position: 'absolute',
-    top: 24,
-    bottom: -24,
-    width: 2,
-  },
-  timelineCard: {
-    flex: 1,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: SPACING.md,
-  },
-  timelineCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  txType: {
-    fontSize: 11,
+  txTypePillText: {
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
-  txDate: {
-    fontSize: 10,
-    fontWeight: '500',
-    marginTop: 2,
+  txCardBody: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  txCardLeft: {
+    flex: 1,
+  },
+  txCardRight: {
+    alignItems: 'flex-end',
   },
   txAmount: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  txAuthor: {
-    fontSize: 9,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  txNotesContainer: {
-    borderRadius: 8,
-    padding: 8,
-    marginTop: 10,
+    fontSize: 18,
+    fontWeight: '900',
   },
   txNotes: {
     fontSize: 12,
-    lineHeight: 16,
+    marginTop: 4,
+    fontWeight: '500',
   },
-  txCardActions: {
-    flexDirection: 'row',
+  txDate: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  txBy: {
+    fontSize: 11,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+
+  // Export Btn
+  exportBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Action sheet styles
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.03)',
-    marginTop: 10,
-    paddingTop: 8,
   },
-  deleteTxBtn: {
+  sheetCard: {
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 24,
+    paddingBottom: 40,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#E5E7EB',
+    alignSelf: 'center',
+    marginBottom: 24,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  sheetSub: {
+    fontSize: 13,
+    marginBottom: 20,
+  },
+  sheetDivider: {
+    height: 1,
+    marginBottom: 12,
+  },
+  sheetAction: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 16,
+    paddingVertical: 16,
   },
-  deleteTxText: {
-    fontSize: 11,
+  sheetActionText: {
+    fontSize: 16,
     fontWeight: '700',
   },
+  sheetCancelBtn: {
+    borderTopWidth: 1,
+    marginTop: 12,
+    paddingTop: 16,
+    alignItems: 'center',
+  },
+  sheetCancelText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+
+  // Alert Styles
   alertBg: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: SPACING.lg,
+    padding: 24,
   },
   alertCard: {
-    borderRadius: 24,
-    padding: SPACING.lg,
+    borderRadius: 32,
+    padding: 32,
     width: '100%',
     maxWidth: 340,
     alignItems: 'center',
   },
   alertTitle: {
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: '800',
-    marginBottom: 8,
+    marginBottom: 12,
+    textAlign: 'center',
   },
   alertDesc: {
-    fontSize: 12,
+    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 20,
+    lineHeight: 20,
+    marginBottom: 24,
   },
   alertActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     width: '100%',
+    gap: 12,
   },
   alertBtn: {
-    width: '48%',
-    paddingVertical: 12,
-    borderRadius: 12,
+    flex: 1,
+    paddingVertical: 16,
+    borderRadius: 20,
     alignItems: 'center',
   },
   alertBtnCancelText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
   alertBtnConfirmText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
   },
-  formRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
-  formCol: { flex: 1 },
-  exportBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-
-  // Compact layout styles
-  scrollContentCompact: { padding: 8, paddingBottom: 100 },
-  balanceCardCompact: { borderRadius: 14, borderWidth: 1, padding: 10, marginBottom: 10, alignItems: 'stretch' },
-  balanceAmountCompact: { fontSize: 20, fontWeight: '800', marginTop: 1 },
-  statusBadgeCompact: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2, paddingHorizontal: 6, borderRadius: 6, gap: 4, alignSelf: 'flex-start' },
-  statusTextCompact: { fontSize: 9, fontWeight: '800' },
-  detailsSectionCompact: { borderTopWidth: 1, width: '100%', paddingTop: 8, marginTop: 8 },
-  actionGridCompact: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10, gap: 8 },
-  profileActionBtnCompact: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 10 },
-  sectionTitleCompact: { fontSize: 13, fontWeight: '800' },
-  emptyTimelineCompact: { borderRadius: 10, borderWidth: 1, padding: 16, alignItems: 'center' },
-  ledgerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  tapHint: { fontSize: 9, fontWeight: '500' },
-
-  // Compact Tx Cards (no connector dots/lines)
-  txCardCompact: {
-    borderRadius: 10, borderWidth: 1, marginBottom: 5,
-    overflow: 'hidden',
+  absoluteModalBg: {
+    position: 'absolute',
+    top: 0,
+    bottom: 70,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+    zIndex: 1000,
   },
-  txTypePill: { paddingVertical: 2, paddingHorizontal: 8 },
-  txTypePillText: { fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
-  txCardBody: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6 },
-  txCardLeft: { flex: 1 },
-  txCardRight: { alignItems: 'flex-end' },
-  txAmount: { fontSize: 14, fontWeight: '800' },
-  txNotes: { fontSize: 10, marginTop: 1, fontWeight: '500' },
-  txDate: { fontSize: 10, fontWeight: '600' },
-  txBy: { fontSize: 9, marginTop: 1 },
-
-  // Action sheet styles
-  sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheetCard: { borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 32 },
-  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#CCC', alignSelf: 'center', marginBottom: 16 },
-  sheetTitle: { fontSize: 15, fontWeight: '800', marginBottom: 2 },
-  sheetSub: { fontSize: 12, marginBottom: 14 },
-  sheetDivider: { height: 1, marginBottom: 10 },
-  sheetAction: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
-  sheetActionText: { fontSize: 15, fontWeight: '600' },
-  sheetCancelBtn: { borderTopWidth: 1, marginTop: 8, paddingTop: 14, alignItems: 'center' },
-  sheetCancelText: { fontSize: 14, fontWeight: '600' },
 });

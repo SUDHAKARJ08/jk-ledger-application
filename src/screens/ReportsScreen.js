@@ -6,9 +6,9 @@ import {
   ScrollView, 
   TouchableOpacity, 
   Platform,
-  StatusBar,
-  SafeAreaView
+  StatusBar
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, TYPOGRAPHY, SPACING } from '../styles/theme';
 import { dbService } from '../services/db';
@@ -45,9 +45,7 @@ export default function ReportsScreen({ theme, triggerUpdate }) {
     alert(`CSV Sheet Exported!\nFile generated: Documents/${fileName}\nTransactions included: All records matching active filters.`);
   };
 
-  const handlePrintPDF = () => {
-    alert(`Printing Statement PDF...\nShop: JK Traders\nGenerated: ${new Date().toLocaleDateString()}\nHeader config: GST/Tax-exempt Retail Ledger`);
-  };
+
 
   const formatCurrency = (val) => {
     return '₹' + parseFloat(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -130,13 +128,7 @@ export default function ReportsScreen({ theme, triggerUpdate }) {
             <Text style={[styles.exportBtnText, { color: colors.primary }]}>Export CSV</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={[styles.exportBtn, { backgroundColor: colors.primary }]}
-            onPress={handlePrintPDF}
-          >
-            <Ionicons name="print" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-            <Text style={styles.exportBtnTextWhite}>Print Statement</Text>
-          </TouchableOpacity>
+
         </View>
 
         {/* Table Panel */}
@@ -149,12 +141,12 @@ export default function ReportsScreen({ theme, triggerUpdate }) {
             <View style={styles.tableWrapper}>
               {/* Header row */}
               <View style={[styles.tableHeaderRow, { borderBottomColor: colors.border, backgroundColor: colors.background }]}>
-                <Text style={[styles.headerCell, { color: colors.text, width: 140 }]}>Name</Text>
-                <Text style={[styles.headerCell, { color: colors.text, width: 100, textAlign: 'right' }]}>Amount</Text>
-                <Text style={[styles.headerCell, { color: colors.text, width: 100, textAlign: 'center' }]}>
-                  {reportType === 'customers' ? 'Star' : 'Weekly Due'}
-                </Text>
-                <Text style={[styles.headerCell, { color: colors.text, width: 120 }]}>Last Transact</Text>
+                <Text style={[styles.headerCell, { color: colors.text, width: 160 }]}>Name</Text>
+                <Text style={[styles.headerCell, { color: colors.text, width: 110, textAlign: 'right' }]}>Amount</Text>
+                {reportType === 'customers' ? (
+                  <Text style={[styles.headerCell, { color: colors.text, width: 90, textAlign: 'center' }]}>Star</Text>
+                ) : null}
+                <Text style={[styles.headerCell, { color: colors.text, width: 120, marginLeft: reportType === 'customers' ? 0 : 90 }]}>Last Transact</Text>
               </View>
 
               {/* Data rows */}
@@ -164,13 +156,13 @@ export default function ReportsScreen({ theme, triggerUpdate }) {
                 ) : (
                   customers.map((c) => (
                     <View key={c.id} style={[styles.tableDataRow, { borderBottomColor: colors.border }]}>
-                      <Text style={[styles.dataCell, { color: colors.text, fontWeight: '600', width: 140 }]} numberOfLines={1}>
+                      <Text style={[styles.dataCell, { color: colors.text, fontWeight: '600', width: 160 }]} numberOfLines={1}>
                         {c.name}
                       </Text>
-                      <Text style={[styles.dataCell, { color: c.pendingAmount > 0 ? colors.danger : colors.success, fontWeight: '700', width: 100, textAlign: 'right' }]}>
+                      <Text style={[styles.dataCell, { color: c.pendingAmount > 0 ? colors.danger : colors.success, fontWeight: '700', width: 110, textAlign: 'right' }]}>
                         {formatCurrency(c.pendingAmount)}
                       </Text>
-                      <Text style={[styles.dataCell, { color: colors.text, width: 100, textAlign: 'center' }]}>
+                      <Text style={[styles.dataCell, { color: colors.text, width: 90, textAlign: 'center' }]}>
                         {c.isStar ? '★ Star' : 'Normal'}
                       </Text>
                       <Text style={[styles.dataCell, { color: colors.textMuted, width: 120 }]}>
@@ -185,16 +177,13 @@ export default function ReportsScreen({ theme, triggerUpdate }) {
                 ) : (
                   suppliers.map((s) => (
                     <View key={s.id} style={[styles.tableDataRow, { borderBottomColor: colors.border }]}>
-                      <Text style={[styles.dataCell, { color: colors.text, fontWeight: '600', width: 140 }]} numberOfLines={1}>
+                      <Text style={[styles.dataCell, { color: colors.text, fontWeight: '600', width: 160 }]} numberOfLines={1}>
                         {s.name}
                       </Text>
-                      <Text style={[styles.dataCell, { color: s.payableAmount > 0 ? colors.warning : colors.success, fontWeight: '700', width: 100, textAlign: 'right' }]}>
+                      <Text style={[styles.dataCell, { color: s.payableAmount > 0 ? colors.warning : colors.success, fontWeight: '700', width: 110, textAlign: 'right' }]}>
                         {formatCurrency(s.payableAmount)}
                       </Text>
-                      <Text style={[styles.dataCell, { color: colors.primary, fontWeight: '700', width: 100, textAlign: 'center' }]}>
-                        {s.weeklyDueDay}
-                      </Text>
-                      <Text style={[styles.dataCell, { color: colors.textMuted, width: 120 }]}>
+                      <Text style={[styles.dataCell, { color: colors.textMuted, width: 120, marginLeft: 90 }]}>
                         {s.lastActivityDate}
                       </Text>
                     </View>
@@ -216,114 +205,133 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    paddingHorizontal: SPACING.md,
-    paddingTop: Platform.OS === 'ios' ? 16 : 12,
-    marginBottom: 8,
+    paddingHorizontal: 24,
+    paddingTop: Platform.OS === 'ios' ? 16 : 16,
+    marginBottom: 24,
   },
   title: {
-    fontSize: 20,
+    fontSize: 28,
     fontWeight: '800',
+    letterSpacing: -0.5,
   },
   tabRow: {
     flexDirection: 'row',
-    paddingHorizontal: SPACING.md,
-    marginBottom: 12,
+    paddingHorizontal: 24,
+    marginBottom: 16,
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 14,
+    borderRadius: 20,
     alignItems: 'center',
     marginRight: 8,
   },
   tabText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
   },
   scrollContent: {
-    padding: SPACING.md,
+    padding: 24,
     paddingBottom: 100,
   },
   summaryHero: {
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: SPACING.lg,
+    borderRadius: 24,
+    borderWidth: 0,
+    padding: 24,
     alignItems: 'center',
-    marginBottom: SPACING.md,
+    marginBottom: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.03,
+    shadowRadius: 10,
+    elevation: 2,
   },
   heroLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   heroAmount: {
-    fontSize: 32,
-    fontWeight: '800',
-    marginVertical: 8,
+    fontSize: 36,
+    fontWeight: '900',
+    marginVertical: 12,
+    letterSpacing: -1,
   },
   heroSubText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
   },
   exportActionsGrid: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: SPACING.lg,
+    marginBottom: 24,
+    gap: 12,
   },
   exportBtn: {
-    width: '48%',
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 12,
+    paddingVertical: 16,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   exportBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
   },
   exportBtnTextWhite: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  tableCard: {
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: SPACING.md,
-  },
-  tableTitle: {
     fontSize: 14,
     fontWeight: '800',
-    marginBottom: 12,
+  },
+  tableCard: {
+    borderRadius: 24,
+    borderWidth: 0,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.03,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  tableTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: 16,
   },
   tableWrapper: {
     width: '100%',
   },
   tableHeaderRow: {
     flexDirection: 'row',
-    paddingVertical: 8,
+    paddingVertical: 12,
     paddingHorizontal: 8,
-    borderRadius: 8,
+    borderRadius: 12,
     borderBottomWidth: 1,
   },
   headerCell: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   tableDataRow: {
     flexDirection: 'row',
-    paddingVertical: 12,
+    paddingVertical: 16,
     paddingHorizontal: 8,
     borderBottomWidth: 1,
   },
   dataCell: {
-    fontSize: 12,
+    fontSize: 13,
     alignSelf: 'center',
   },
   emptyTable: {
-    padding: 24,
+    padding: 32,
     textAlign: 'center',
-    fontSize: 12,
+    fontSize: 14,
+    fontWeight: '500',
   }
 });
