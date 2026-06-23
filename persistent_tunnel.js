@@ -39,7 +39,7 @@ function startTunnel() {
   restartCount++;
   console.log(`\n🚇 Starting localtunnel (attempt #${restartCount})...`);
 
-  const lt = spawn('npx', ['localtunnel', '--port', String(PORT)], {
+  const lt = spawn('npx', ['localtunnel', '--port', String(PORT), '--subdomain', 'jktraders-backend'], {
     shell: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });

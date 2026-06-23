@@ -1,10 +1,10 @@
 {
   "expo": {
-    "name": "shop-ledger-ai",
+    "name": "JK traders",
     "slug": "shop-ledger-ai",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./image/app logo.jpg",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
@@ -13,9 +13,7 @@
       "package": "com.jktraders.ledger",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./image/app logo.jpg"
       },
       "permissions": [
         "android.permission.READ_CONTACTS",
