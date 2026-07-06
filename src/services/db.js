@@ -75,13 +75,35 @@ export const dbService = {
       { username: 'sudhakar', pin: '1234', name: 'Sudhakar' },
       { username: 'dhivakar', pin: '1234', name: 'Dhivakar' },
     ];
-    const match = defaultAdmins.find(u => u.username.toLowerCase() === username.toLowerCase() && u.pin === pin);
-    return match ? { username: match.username, name: match.name } : null;
+    
+    try {
+      const settings = await this.getSettings();
+      const adminPins = settings.adminPins || {};
+      
+      const match = defaultAdmins.find(u => u.username.toLowerCase() === username.toLowerCase());
+      if (match) {
+        const activePin = adminPins[match.username] || match.pin;
+        if (activePin === pin) {
+          return { username: match.username, name: match.name };
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return null;
   },
 
   async updateAdminPin(username, newPin) {
-    console.warn("Pin update not supported in this simplified MongoDB migration yet");
-    return true;
+    try {
+      const settings = await this.getSettings();
+      const adminPins = settings.adminPins || {};
+      adminPins[username] = newPin;
+      await this.updateSettings({ ...settings, adminPins });
+      return true;
+    } catch (e) {
+      console.error('Error updating pin:', e);
+      return false;
+    }
   },
 
   // ----------------------------------------

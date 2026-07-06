@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SPACING } from '../styles/theme';
 import { dbService } from '../services/db';
+import ModernCalendarPicker from '../components/ModernCalendarPicker';
 
 export default function CustomerProfileScreen({ theme, customerId, onBack, currentUser, triggerUpdate }) {
   const colors = COLORS[theme];
@@ -21,6 +22,8 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [payMode, setPayMode] = useState('Cash'); // Cash | GPay | Bank
+  const [startDate, setStartDate] = useState('');
+  const [calendarVisible, setCalendarVisible] = useState(false);
 
   // Card action sheet (tap card → edit/delete)
   const [selectedTx, setSelectedTx] = useState(null);
@@ -30,6 +33,16 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editAmount, setEditAmount] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  
+  const [alertDays, setAlertDays] = useState(30);
+
+  useEffect(() => {
+    const getAlertDays = async () => {
+      const settings = await dbService.getSettings();
+      setAlertDays(settings.customerAlertDays || 30);
+    };
+    getAlertDays();
+  }, []);
 
   useEffect(() => { loadProfile(); }, [customerId]);
 
@@ -70,7 +83,14 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
         addedBy: currentUser?.name || 'admin'
       });
       await dbService.addAuditLog({ operation: 'CREATE', entity: 'transaction', entityId: createdTx.id, newValue: createdTx, editedBy: currentUser?.name || 'admin' });
-      setTxModalVisible(false); setAmount(''); setNotes(''); setPayMode('Cash');
+
+      if (txType === 'DUE_ADDED' && startDate) {
+        await dbService.updateCustomer(customer.id, { ...customer, alertStartDate: startDate });
+      } else if (txType !== 'DUE_ADDED' && customer.pendingAmount - parsedAmt <= 0) {
+        await dbService.updateCustomer(customer.id, { ...customer, alertStartDate: '' });
+      }
+
+      setTxModalVisible(false); setAmount(''); setNotes(''); setPayMode('Cash'); setStartDate('');
       await loadProfile(); triggerUpdate();
     } catch { Alert.alert('Error', 'Unable to save transaction. Please retry.'); }
   };
@@ -134,7 +154,8 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
   }
 
   const overdue = customer.pendingAmount > 0 &&
-    (Math.abs(new Date() - new Date(customer.lastActivityDate)) / 86400000) > 30;
+    customer.alertStartDate &&
+    (Math.abs(new Date() - new Date(customer.alertStartDate)) / 86400000) > alertDays;
 
   return (
     <View style={[styles.safeArea, { backgroundColor: colors.background }]}>
@@ -366,6 +387,20 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
               placeholderTextColor={colors.textMuted} value={notes} onChangeText={setNotes}
             />
 
+            {txType === 'DUE_ADDED' && (
+              <>
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Alert Start Date (Optional)</Text>
+                <TouchableOpacity 
+                  style={[styles.input, { borderColor: colors.border, backgroundColor: colors.background, justifyContent: 'center', minHeight: 52 }]}
+                  onPress={() => setCalendarVisible(true)}
+                >
+                  <Text style={{ color: startDate ? colors.text : colors.textMuted }}>
+                    {startDate || 'Select Date from Calendar'}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+
             {txType !== 'DUE_ADDED' && (
               <>
                 <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Payment Mode</Text>
@@ -392,6 +427,18 @@ export default function CustomerProfileScreen({ theme, customerId, onBack, curre
           </View>
         </View>
       </Modal>
+
+      <ModernCalendarPicker
+        visible={calendarVisible}
+        theme={theme}
+        initialDate={startDate}
+        onSelect={(dateStr) => {
+          setStartDate(dateStr);
+          setCalendarVisible(false);
+        }}
+        onClose={() => setCalendarVisible(false)}
+      />
+
     </View>
     </View>
   );

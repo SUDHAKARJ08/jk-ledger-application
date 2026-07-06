@@ -14,7 +14,8 @@ import {
   Alert,
   Animated,
   StatusBar,
-  ActivityIndicator
+  ActivityIndicator,
+  KeyboardAvoidingView
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +24,7 @@ import { COLORS, TYPOGRAPHY, SPACING } from '../styles/theme';
 import { dbService } from '../services/db';
 
 export default function CustomerManagementScreen({ 
-  theme, onSelectCustomer, triggerRefresh, currentUser, initialFilter, setInitialFilter
+  theme, onSelectCustomer, triggerRefresh, triggerUpdate, currentUser, initialFilter, setInitialFilter
 }) {
   const colors = COLORS[theme];
   
@@ -59,6 +60,7 @@ export default function CustomerManagementScreen({
   const [filteredContacts, setFilteredContacts] = useState([]);
   const [contactSearchQuery, setContactSearchQuery] = useState('');
   const [contactsPermission, setContactsPermission] = useState(null);
+  const [alertDays, setAlertDays] = useState(30);
 
 
 
@@ -71,7 +73,16 @@ export default function CustomerManagementScreen({
   }, [initialFilter]);
 
   useEffect(() => {
-    loadCustomers();
+    const fetchSettingsAndCustomers = async () => {
+      try {
+        const settings = await dbService.getSettings();
+        setAlertDays(settings.customerAlertDays || 30);
+      } catch (err) {
+        console.error(err);
+      }
+      loadCustomers();
+    };
+    fetchSettingsAndCustomers();
   }, [triggerRefresh]);
 
   useEffect(() => {
@@ -177,6 +188,7 @@ export default function CustomerManagementScreen({
       Alert.alert('Success', `Customer "${created.name}" created successfully!`);
       setContactsModalVisible(false);
       loadCustomers();
+      if (triggerUpdate) triggerUpdate();
     } catch (err) {
       console.error(err);
       Alert.alert('Error', 'Unable to create customer profile from contact.');
@@ -197,9 +209,9 @@ export default function CustomerManagementScreen({
 
     if (filter === 'overdue') {
       result = result.filter(c => {
-        if (c.pendingAmount <= 0) return false;
-        const diffDays = Math.ceil(Math.abs(new Date() - new Date(c.lastActivityDate)) / 86400000);
-        return diffDays > 30;
+        if (c.pendingAmount <= 0 || !c.alertStartDate) return false;
+        const diffDays = Math.ceil(Math.abs(new Date() - new Date(c.alertStartDate)) / 86400000);
+        return diffDays > alertDays;
       });
     } else if (filter === 'star') {
       result = result.filter(c => c.isStar);
@@ -266,6 +278,7 @@ export default function CustomerManagementScreen({
       setModalVisible(false);
       setNewCust({ name: '', phone: '', address: '', notes: '', isStar: false, oldBalance: '' });
       loadCustomers();
+      if (triggerUpdate) triggerUpdate();
     } catch (err) {
       Alert.alert('Error', 'Error creating customer. Please try again.');
     }
@@ -293,6 +306,7 @@ export default function CustomerManagementScreen({
               });
               setContextMenu(null);
               loadCustomers();
+              if (triggerUpdate) triggerUpdate();
             } catch (err) {
               Alert.alert('Error', 'Could not delete customer.');
             }
@@ -325,6 +339,7 @@ export default function CustomerManagementScreen({
       setEditModal(false);
       setEditCust(null);
       loadCustomers();
+      if (triggerUpdate) triggerUpdate();
     } catch (err) {
       Alert.alert('Error', 'Could not update customer. Note: if updateCustomer is not implemented, please update DB service.');
     }
@@ -333,9 +348,9 @@ export default function CustomerManagementScreen({
 
 
   const isOverdue = (customer) => {
-    if (customer.pendingAmount <= 0) return false;
-    const diffDays = Math.ceil(Math.abs(new Date() - new Date(customer.lastActivityDate)) / 86400000);
-    return diffDays > 30;
+    if (customer.pendingAmount <= 0 || !customer.alertStartDate) return false;
+    const diffDays = Math.ceil(Math.abs(new Date() - new Date(customer.alertStartDate)) / 86400000);
+    return diffDays > alertDays;
   };
 
   const formatCurrency = (val) => {
@@ -530,7 +545,7 @@ export default function CustomerManagementScreen({
 
       {/* ── Add Customer Overlay ── */}
       {modalVisible && (
-        <View style={styles.absoluteModalBg}>
+        <KeyboardAvoidingView style={styles.absoluteModalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Add New Customer</Text>
@@ -628,12 +643,12 @@ export default function CustomerManagementScreen({
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       )}
 
       {/* ── Edit Customer Overlay ── */}
       {editModal && (
-        <View style={styles.absoluteModalBg}>
+        <KeyboardAvoidingView style={styles.absoluteModalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Edit Customer</Text>
@@ -706,14 +721,14 @@ export default function CustomerManagementScreen({
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       )}
 
 
 
       {/* Import Contacts Overlay */}
       {contactsModalVisible && (
-        <View style={styles.absoluteModalBg}>
+        <KeyboardAvoidingView style={styles.absoluteModalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface, height: '80%' }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Import from Contacts</Text>
@@ -775,7 +790,7 @@ export default function CustomerManagementScreen({
               }
             />
           </View>
-        </View>
+        </KeyboardAvoidingView>
       )}
 
     </View>

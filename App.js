@@ -10,7 +10,10 @@ import {
   ScrollView, 
   StatusBar,
   Platform,
-  Image
+  Image,
+  KeyboardAvoidingView,
+  BackHandler,
+  Alert
 } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -28,6 +31,12 @@ import SupplierManagementScreen from './src/screens/SupplierManagementScreen';
 import CalendarScreen from './src/screens/CalendarScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import ModernCalendarPicker from './src/components/ModernCalendarPicker';
+
+Text.defaultProps = Text.defaultProps || {};
+Text.defaultProps.maxFontSizeMultiplier = 1.2;
+TextInput.defaultProps = TextInput.defaultProps || {};
+TextInput.defaultProps.maxFontSizeMultiplier = 1.2;
 
 export default function App() {
   const [dbInitialized, setDbInitialized] = useState(false);
@@ -50,11 +59,39 @@ export default function App() {
   const [quickAmount, setQuickAmount] = useState('');
   const [quickNotes, setQuickNotes] = useState('');
   const [quickCustId, setQuickCustId] = useState('');
+  const [quickStartDate, setQuickStartDate] = useState('');
+  const [quickCalendarVisible, setQuickCalendarVisible] = useState(false);
+  const [quickSearchQuery, setQuickSearchQuery] = useState('');
   const [customersList, setCustomersList] = useState([]);
+
+  const [streak, setStreak] = useState(1);
 
   useEffect(() => {
     initializeApplication();
   }, []);
+
+  useEffect(() => {
+    const backAction = () => {
+      if (!currentUser) return false;
+      if (activeScreen === 'dashboard') {
+        if (quickActionModal) {
+          setQuickActionModal(null);
+          return true;
+        }
+        Alert.alert('Exit App', 'Do you want to exit the app?', [
+          { text: 'Cancel', onPress: () => null, style: 'cancel' },
+          { text: 'Exit', onPress: () => BackHandler.exitApp() }
+        ]);
+        return true;
+      } else {
+        setActiveScreen('dashboard');
+        setActiveCustomerId(null);
+        return true;
+      }
+    };
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
+    return () => backHandler.remove();
+  }, [currentUser, activeScreen, quickActionModal]);
 
   const initializeApplication = async () => {
     try {
@@ -88,6 +125,7 @@ export default function App() {
         setCurrentUser(match);
         setPinInput('');
         setActiveScreen('dashboard');
+
         // Audit log login
         await dbService.addAuditLog({
           operation: 'LOGIN',
@@ -96,6 +134,26 @@ export default function App() {
           newValue: 'Admin session started',
           editedBy: match.name
         });
+
+        // Handle streak logic
+        const settings = await dbService.getSettings();
+        const lastLogin = settings.lastLoginDate;
+        const today = new Date().toISOString().split('T')[0];
+        let newStreak = settings.streakCount || 1;
+
+        if (lastLogin) {
+          const diffDays = Math.floor((new Date(today) - new Date(lastLogin)) / 86400000);
+          if (diffDays === 1) {
+            newStreak += 1;
+          } else if (diffDays > 1) {
+            newStreak = 1;
+          }
+        } else {
+          newStreak = 1;
+        }
+        await dbService.updateSettings({ ...settings, lastLoginDate: today, streakCount: newStreak });
+        setStreak(newStreak);
+        
       } else {
         setAuthError('Incorrect PIN passcode. Please try again.');
       }
@@ -131,6 +189,10 @@ export default function App() {
     refreshCustomers();
   };
 
+  const openQuickAction = (action) => {
+    setQuickActionModal(action);
+  };
+
   const handleQuickActionSave = async () => {
     const parsedAmt = parseFloat(quickAmount);
     if (!quickCustId) {
@@ -160,10 +222,21 @@ export default function App() {
         editedBy: currentUser?.name || 'admin'
       });
 
+      const customer = customersList.find(c => c.id === quickCustId);
+      if (customer) {
+        if (isDue && quickStartDate) {
+          await dbService.updateCustomer(quickCustId, { ...customer, alertStartDate: quickStartDate });
+        } else if (!isDue && customer.pendingAmount - parsedAmt <= 0) {
+          await dbService.updateCustomer(quickCustId, { ...customer, alertStartDate: '' });
+        }
+      }
+
       setQuickActionModal(null);
       setQuickAmount('');
       setQuickNotes('');
       setQuickCustId('');
+      setQuickStartDate('');
+      setQuickSearchQuery('');
       triggerUpdate();
       alert('Transaction updated successfully!');
     } catch (err) {
@@ -190,60 +263,62 @@ export default function App() {
       <SafeAreaProvider>
         <SafeAreaView style={[styles.authContainer, { backgroundColor: colors.background }]}>
           <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
-          <View style={styles.authUpperSection}>
-            <View style={[styles.logoBg, { backgroundColor: 'transparent' }]}>
-              <Image 
-                source={require('./image/app logo.jpg')} 
-                style={{ width: '100%', height: '100%', borderRadius: 24 }} 
-                resizeMode="cover" 
-              />
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <View style={styles.authUpperSection}>
+              <View style={[styles.logoBg, { backgroundColor: 'transparent' }]}>
+                <Image 
+                  source={require('./image/app logo.jpg')} 
+                  style={{ width: '100%', height: '100%', borderRadius: 24 }} 
+                  resizeMode="cover" 
+                />
+              </View>
+              <Text style={[styles.authTitle, { color: colors.text }]}>JK Traders</Text>
+              <Text style={[styles.authSubtitle, { color: colors.textMuted }]}>
+                Secure Access Only
+              </Text>
             </View>
-            <Text style={[styles.authTitle, { color: colors.text }]}>JK Traders</Text>
-            <Text style={[styles.authSubtitle, { color: colors.textMuted }]}>
-              Ledger Management App
-            </Text>
-          </View>
 
-          {/* Bottom Card for Login Form */}
-          <View style={[styles.authBottomCard, { backgroundColor: colors.surface, ...colors.cardShadow }]}>
-            <ScrollView contentContainerStyle={styles.authBottomScroll} showsVerticalScrollIndicator={false}>
-              <Text style={[styles.authCardTitle, { color: colors.text }]}>Welcome Back</Text>
-              <Text style={[styles.authCardSubtitle, { color: colors.textMuted }]}>Please login to access your store ledger</Text>
+            {/* Bottom Card for Login Form */}
+            <View style={[styles.authBottomCard, { backgroundColor: colors.surface, ...colors.cardShadow }]}>
+              <ScrollView contentContainerStyle={styles.authBottomScroll} showsVerticalScrollIndicator={false}>
+                <Text style={[styles.authCardTitle, { color: colors.text }]}>Welcome Back</Text>
+                <Text style={[styles.authCardSubtitle, { color: colors.textMuted }]}>Please login to access your store ledger</Text>
 
-              <Text style={[styles.authFieldLabel, { color: colors.text }]}>Username</Text>
-              <TextInput
-                style={[styles.authInput, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
-                placeholder="Enter username"
-                placeholderTextColor={colors.textMuted}
-                value={selectedUser}
-                onChangeText={setSelectedUser}
-                autoCapitalize="none"
-              />
+                <Text style={[styles.authFieldLabel, { color: colors.text }]}>Username</Text>
+                <TextInput
+                  style={[styles.authInput, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
+                  placeholder="Enter username"
+                  placeholderTextColor={colors.textMuted}
+                  value={selectedUser}
+                  onChangeText={setSelectedUser}
+                  autoCapitalize="none"
+                />
 
-              <Text style={[styles.authFieldLabel, { color: colors.text }]}>Password PIN</Text>
-              <TextInput
-                style={[styles.authInput, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
-                placeholder="••••"
-                placeholderTextColor={colors.textMuted}
-                secureTextEntry={true}
-                keyboardType="numeric"
-                maxLength={4}
-                value={pinInput}
-                onChangeText={setPinInput}
-              />
+                <Text style={[styles.authFieldLabel, { color: colors.text }]}>Password PIN</Text>
+                <TextInput
+                  style={[styles.authInput, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background }]}
+                  placeholder="••••"
+                  placeholderTextColor={colors.textMuted}
+                  secureTextEntry={true}
+                  keyboardType="numeric"
+                  maxLength={4}
+                  value={pinInput}
+                  onChangeText={setPinInput}
+                />
 
-              {authError.length > 0 && (
-                <Text style={styles.errorText}>{authError}</Text>
-              )}
+                {authError.length > 0 && (
+                  <Text style={styles.errorText}>{authError}</Text>
+                )}
 
-              <TouchableOpacity 
-                style={[styles.loginBtn, { backgroundColor: colors.primary, marginTop: 12 }]}
-                onPress={handleLogin}
-              >
-                <Text style={styles.loginBtnText}>Secure Login</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
+                <TouchableOpacity 
+                  style={[styles.loginBtn, { backgroundColor: colors.primary, marginTop: 12 }]}
+                  onPress={handleLogin}
+                >
+                  <Text style={styles.loginBtnText}>Secure Login</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </SafeAreaProvider>
     );
@@ -269,20 +344,22 @@ export default function App() {
     switch (activeScreen) {
       case 'dashboard':
         return (
-          <DashboardScreen
-            theme={theme}
-            currentUser={currentUser}
-            navigateTo={(screen, filter) => { 
-              setActiveScreen(screen); 
-              setActiveCustomerId(null); 
-              if (screen === 'customers' && filter) {
-                setInitialCustomerFilter(filter);
-              } else if (screen === 'customers') {
-                setInitialCustomerFilter('all');
-              }
-            }}
-            onQuickAction={(action) => setQuickActionModal(action)}
-          />
+            <DashboardScreen
+              theme={theme}
+              currentUser={currentUser}
+              triggerRefresh={triggerRefresh}
+              streak={streak}
+              navigateTo={(screen, filter) => { 
+                setActiveScreen(screen); 
+                setActiveCustomerId(null); 
+                if (screen === 'customers' && filter) {
+                  setInitialCustomerFilter(filter);
+                } else if (screen === 'customers') {
+                  setInitialCustomerFilter('all');
+                }
+              }}
+              onQuickAction={(action) => setQuickActionModal(action)}
+            />
         );
       case 'customers':
         return (
@@ -291,6 +368,7 @@ export default function App() {
             currentUser={currentUser}
             onSelectCustomer={(id) => setActiveCustomerId(id)}
             triggerRefresh={triggerRefresh}
+            triggerUpdate={triggerUpdate}
             initialFilter={initialCustomerFilter}
             setInitialFilter={setInitialCustomerFilter}
           />
@@ -388,27 +466,36 @@ export default function App() {
           visible={quickActionModal !== null}
           transparent={true}
           animationType="fade"
-          onRequestClose={() => setQuickActionModal(null)}
+          onRequestClose={() => { setQuickActionModal(null); setQuickSearchQuery(''); }}
         >
-          <View style={styles.modalBg}>
+          <KeyboardAvoidingView style={styles.modalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <View style={[styles.modalCard, { backgroundColor: colors.surface, maxHeight: '90%' }]}>
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: colors.text }]}>
                   {quickActionModal === 'addPending' ? 'Record Pending Dues' : 'Record Received Payment'}
                 </Text>
-                <TouchableOpacity style={[styles.modalCloseBtn, { backgroundColor: colors.background }]} onPress={() => setQuickActionModal(null)}>
+                <TouchableOpacity style={[styles.modalCloseBtn, { backgroundColor: colors.background }]} onPress={() => { setQuickActionModal(null); setQuickSearchQuery(''); }}>
                   <Ionicons name="close" size={20} color={colors.text} />
                 </TouchableOpacity>
               </View>
 
               <ScrollView contentContainerStyle={styles.modalScroll}>
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>Select Customer *</Text>
+                <TextInput
+                  style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.background, paddingVertical: 10, marginBottom: 10 }]}
+                  placeholder="Search customer by name..."
+                  placeholderTextColor={colors.textMuted}
+                  value={quickSearchQuery}
+                  onChangeText={setQuickSearchQuery}
+                />
                 <View style={[styles.selectContainer, { borderColor: colors.border, backgroundColor: colors.background }]}>
                   <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled={true}>
-                    {customersList.length === 0 ? (
-                      <Text style={{ padding: 14, color: colors.textMuted }}>No customers found</Text>
-                    ) : (
-                      customersList.map((c) => {
+                    {(() => {
+                      const filteredList = customersList.filter(c => c.name.toLowerCase().includes(quickSearchQuery.toLowerCase()));
+                      if (filteredList.length === 0) {
+                        return <Text style={{ padding: 14, color: colors.textMuted }}>No customers found</Text>;
+                      }
+                      return filteredList.map((c) => {
                         const isSelected = quickCustId === c.id;
                         return (
                           <TouchableOpacity
@@ -426,8 +513,8 @@ export default function App() {
                             </Text>
                           </TouchableOpacity>
                         );
-                      })
-                    )}
+                      });
+                    })()}
                   </ScrollView>
                 </View>
 
@@ -450,6 +537,20 @@ export default function App() {
                   onChangeText={setQuickNotes}
                 />
 
+                {quickActionModal === 'addPending' && (
+                  <>
+                    <Text style={[styles.fieldLabel, { color: colors.text }]}>Alert Start Date (Optional)</Text>
+                    <TouchableOpacity 
+                      style={[styles.input, { borderColor: colors.border, backgroundColor: colors.background, justifyContent: 'center' }]}
+                      onPress={() => setQuickCalendarVisible(true)}
+                    >
+                      <Text style={{ color: quickStartDate ? colors.text : colors.textMuted }}>
+                        {quickStartDate || 'Select Date from Calendar'}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+
                 <TouchableOpacity
                   onPress={handleQuickActionSave}
                   style={[
@@ -463,8 +564,20 @@ export default function App() {
                 </TouchableOpacity>
               </ScrollView>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
+
+        <ModernCalendarPicker
+          visible={quickCalendarVisible}
+          theme={theme}
+          initialDate={quickStartDate}
+          onSelect={(dateStr) => {
+            setQuickStartDate(dateStr);
+            setQuickCalendarVisible(false);
+          }}
+          onClose={() => setQuickCalendarVisible(false)}
+        />
+
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -515,23 +628,63 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   authBottomCard: {
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 28,
+    padding: 24,
     paddingTop: 32,
-    flex: 1.3,
+    borderTopLeftRadius: 40,
+    borderTopRightRadius: 40,
+    marginTop: -20,
+    minHeight: 400,
     elevation: 10,
     ...Platform.select({
       web: { boxShadow: '0px -4px 16px rgba(0,0,0,0.08)' }
     })
   },
-  authBottomScroll: {
-    paddingBottom: 40,
+  phoneDisplay: {
+    paddingVertical: 20,
+    alignItems: 'center',
+    marginBottom: 20,
+    borderBottomWidth: 2,
+    borderBottomColor: '#E2E8F0',
+  },
+  phoneDisplayText: {
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: 2,
+  },
+  dialPadContainer: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  dialPadRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginBottom: 20,
+  },
+  dialPadBtn: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 2,
+  },
+  dialPadText: {
+    fontSize: 28,
+    fontWeight: '600',
+  },
+  errorText: {
+    color: '#EF4444',
+    fontSize: 14,
+    marginBottom: 16,
+    fontWeight: '600',
   },
   authCardTitle: {
     fontSize: 22,
     fontWeight: '800',
     marginBottom: 6,
+  },
+  authBottomScroll: {
+    paddingBottom: 40,
   },
   authCardSubtitle: {
     fontSize: 13,
@@ -552,13 +705,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginBottom: 20,
   },
-  errorText: {
-    color: '#DC2626',
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: 16,
-  },
   loginBtn: {
     paddingVertical: 18,
     borderRadius: 20,
@@ -573,6 +719,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
   },
+
   
   // Main core App shell styles
   mainContainer: {

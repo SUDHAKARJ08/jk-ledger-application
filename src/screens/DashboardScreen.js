@@ -8,9 +8,10 @@ import {
   Dimensions, 
   Platform,
   StatusBar,
-  Alert,
   Modal,
-  TextInput
+  TextInput,
+  KeyboardAvoidingView,
+  ActivityIndicator
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -19,7 +20,7 @@ import { dbService } from '../services/db';
 
 const { width } = Dimensions.get('window');
 
-export default function DashboardScreen({ theme, currentUser, navigateTo, onQuickAction }) {
+export default function DashboardScreen({ theme, currentUser, navigateTo, onQuickAction, triggerRefresh, streak }) {
   const colors = COLORS[theme];
   const [monthlyTarget, setMonthlyTarget] = useState(50000);
   const [targetModalVisible, setTargetModalVisible] = useState(false);
@@ -63,7 +64,7 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
 
   useEffect(() => {
     loadDashboardData();
-  }, []);
+  }, [triggerRefresh]);
 
   const loadDashboardData = async () => {
     try {
@@ -143,7 +144,7 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
     return '₹' + parseFloat(val).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   };
 
-  const targetProgress = Math.min((stats.totalCollectionsThisMonth / monthlyTarget) * 100, 100);
+  const targetProgress = monthlyTarget > 0 ? Math.min((stats.totalCollectionsThisMonth / monthlyTarget) * 100, 100) : 0;
   const remainingTarget = Math.max(monthlyTarget - stats.totalCollectionsThisMonth, 0);
   
   // Calculate days left in month
@@ -153,6 +154,11 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
 
   return (
     <View style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      {loading && (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', zIndex: 10 }]}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      )}
       <ScrollView 
         style={[styles.container, { backgroundColor: colors.background }]}
         contentContainerStyle={styles.content}
@@ -167,12 +173,6 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
               onPress={() => onQuickAction('addPending')}
             >
               <Ionicons name="add" size={20} color="#FFF" />
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.iconButton, { backgroundColor: '#FFF' }]}
-              onPress={() => onQuickAction('addPayment')}
-            >
-              <Ionicons name="arrow-down" size={18} color="#111" />
             </TouchableOpacity>
           </View>
         </View>
@@ -228,7 +228,7 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
           <View style={[styles.mainCardBanner, { backgroundColor: colors.primary }]}>
             <Text style={styles.bannerText}>You collected {formatCurrency(stats.totalCollectionsThisMonth)} this month</Text>
             <View style={styles.bannerBadge}>
-              <Text style={styles.bannerBadgeText}>🔥 x 3</Text>
+              <Text style={styles.bannerBadgeText}>🔥 x {streak || 1}</Text>
             </View>
           </View>
         </View>
@@ -247,7 +247,7 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
           <TouchableOpacity 
             style={[styles.gridItem, { backgroundColor: colors.surface }]}
             activeOpacity={0.8}
-            onPress={() => {}}
+            onPress={() => navigateTo('reports')}
           >
             <View style={[styles.gridIconBg, { backgroundColor: colors.infoLight }]}>
               <Ionicons name="pie-chart" size={20} color={colors.primary} />
@@ -305,7 +305,7 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
         animationType="fade"
         onRequestClose={() => setTargetModalVisible(false)}
       >
-        <View style={styles.modalBg}>
+        <KeyboardAvoidingView style={styles.modalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Set Monthly Target</Text>
@@ -332,7 +332,7 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
               <Text style={styles.submitBtnText}>Save Target</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -342,7 +342,7 @@ export default function DashboardScreen({ theme, currentUser, navigateTo, onQuic
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   container: { flex: 1 },
-  content: { padding: 24, paddingBottom: 100 },
+  content: { padding: 24, paddingTop: 10, paddingBottom: 100 },
   
   // Header
   header: {
@@ -350,7 +350,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 24,
-    marginTop: 10,
+    marginTop: 0,
   },
   pageTitle: {
     fontSize: 28,

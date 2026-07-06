@@ -9,7 +9,8 @@ import {
   Switch, 
   Modal, 
   Platform,
-  StatusBar
+  StatusBar,
+  KeyboardAvoidingView
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,10 +31,8 @@ export default function SettingsScreen({
     currency: '₹',
     darkMode: theme === 'dark',
     monthlyTarget: 50000,
+    customerAlertDays: 30,
   });
-
-  const [auditLogs, setAuditLogs] = useState([]);
-  const [showLogsModal, setShowLogsModal] = useState(false);
 
   // PIN editing states
   const [pinModalVisible, setPinModalVisible] = useState(false);
@@ -53,8 +52,6 @@ export default function SettingsScreen({
       ...s,
       darkMode: theme === 'dark'
     });
-    const logs = await dbService.getAuditLogs();
-    setAuditLogs(logs);
   };
 
   const handleSaveSettings = async (updated) => {
@@ -209,6 +206,19 @@ export default function SettingsScreen({
             dbService.updateSettings(updated);
           }}
         />
+
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Customer Overdue Alert (Days)</Text>
+        <TextInput
+          style={[styles.input, { borderColor: colors.border, color: colors.text }]}
+          value={String(settings.customerAlertDays || '')}
+          keyboardType="numeric"
+          onChangeText={(t) => {
+            const parsed = parseInt(t) || 30;
+            const updated = { ...settings, customerAlertDays: parsed };
+            setSettings(updated);
+            dbService.updateSettings(updated);
+          }}
+        />
       </View>
 
 
@@ -216,16 +226,6 @@ export default function SettingsScreen({
       {/* Audit Timeline */}
       <Text style={[styles.sectionTitle, { color: colors.text }]}>Audit Trails & Backups</Text>
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, colors.cardShadow]}>
-        <TouchableOpacity style={styles.actionItem} onPress={() => { loadSettingsData(); setShowLogsModal(true); }}>
-          <View style={styles.actionLeft}>
-            <Ionicons name="list-outline" size={18} color={colors.text} />
-            <Text style={[styles.actionText, { color: colors.text }]}>View System Operation Audit Logs</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        <View style={styles.divider} />
-
         <TouchableOpacity style={styles.actionItem} onPress={() => setResetConfirmVisible(true)}>
           <View style={styles.actionLeft}>
             <Ionicons name="trash" size={18} color={colors.danger} />
@@ -234,63 +234,7 @@ export default function SettingsScreen({
         </TouchableOpacity>
       </View>
 
-      {/* Audit Logs Modal */}
-      <Modal
-        visible={showLogsModal}
-        animationType="slide"
-        onRequestClose={() => setShowLogsModal(false)}
-      >
-        <View style={[styles.logsContainer, { backgroundColor: colors.background }]}>
-          <View style={[styles.logsHeader, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.logsTitle, { color: colors.text }]}>System Audit Timeline</Text>
-            <TouchableOpacity onPress={() => setShowLogsModal(false)}>
-              <Ionicons name="close" size={26} color={colors.text} />
-            </TouchableOpacity>
-          </View>
 
-          <ScrollView contentContainerStyle={styles.logsScroll}>
-            {auditLogs.length === 0 ? (
-              <Text style={[styles.noLogsText, { color: colors.textMuted }]}>No audit trials stored.</Text>
-            ) : (
-              auditLogs.map((log) => {
-                let badgeCol = colors.success;
-                if (log.operation === 'SOFT_DELETE') badgeCol = colors.danger;
-                if (log.operation === 'UPDATE') badgeCol = colors.warning;
-
-                return (
-                  <View key={log.id} style={[styles.logCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                    <View style={styles.logHeader}>
-                      <View style={[styles.logBadge, { backgroundColor: badgeCol + '1C' }]}>
-                        <Text style={[styles.logBadgeText, { color: badgeCol }]}>{log.operation}</Text>
-                      </View>
-                      <Text style={[styles.logTime, { color: colors.textMuted }]}>
-                        {new Date(log.timestamp).toLocaleString()}
-                      </Text>
-                    </View>
-
-                    <Text style={[styles.logEntity, { color: colors.text }]}>
-                      {log.entity.toUpperCase()} ID: <Text style={{ fontFamily: 'monospace' }}>{log.entityId}</Text>
-                    </Text>
-
-                    <View style={[styles.logValues, { backgroundColor: colors.background }]}>
-                      {log.oldValue && log.oldValue !== '""' ? (
-                        <Text style={[styles.logValText, { color: colors.textMuted }]} numberOfLines={2}>
-                          Old: {log.oldValue}
-                        </Text>
-                      ) : null}
-                      <Text style={[styles.logValText, { color: colors.text }]} numberOfLines={2}>
-                        New: {log.newValue}
-                      </Text>
-                    </View>
-                    
-                    <Text style={[styles.logAuthor, { color: colors.textMuted }]}>Executed by: {log.editedBy}</Text>
-                  </View>
-                );
-              })
-            )}
-          </ScrollView>
-        </View>
-      </Modal>
 
       {/* Change PIN Modal */}
       <Modal
@@ -299,7 +243,7 @@ export default function SettingsScreen({
         animationType="slide"
         onRequestClose={() => setPinModalVisible(false)}
       >
-        <View style={styles.modalBg}>
+        <KeyboardAvoidingView style={styles.modalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Change Passcode PIN</Text>
@@ -341,7 +285,7 @@ export default function SettingsScreen({
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Delete Confirmation Alert */}

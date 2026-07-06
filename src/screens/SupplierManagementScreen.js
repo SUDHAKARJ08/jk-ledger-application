@@ -6,15 +6,19 @@ import {
   FlatList, 
   TextInput, 
   TouchableOpacity, 
+  TouchableWithoutFeedback,
   Modal, 
   ScrollView, 
   Platform,
-  StatusBar
+  StatusBar,
+  Alert,
+  KeyboardAvoidingView
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, TYPOGRAPHY, SPACING } from '../styles/theme';
 import { dbService } from '../services/db';
+import ModernCalendarPicker from '../components/ModernCalendarPicker';
 
 export default function SupplierManagementScreen({ theme, currentUser, triggerUpdate, triggerRefresh }) {
   const colors = COLORS[theme];
@@ -46,6 +50,8 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
   const [txType, setTxType] = useState('BILL_ADDED'); // 'BILL_ADDED', 'PAYMENT'
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
+  const [overdueDate, setOverdueDate] = useState('');
+  const [calendarVisible, setCalendarVisible] = useState(false);
 
   // Selected transaction states for action sheet and edit
   const [editTxModalVisible, setEditTxModalVisible] = useState(false);
@@ -56,6 +62,9 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
 
   // Delete transaction confirmation
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+  const [contextMenu, setContextMenu] = useState(null);
+  const [ledgerFilter, setLedgerFilter] = useState('all');
 
   useEffect(() => {
     loadSuppliers();
@@ -102,16 +111,21 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
       const q = query.toLowerCase();
       result = result.filter(s => 
         s.name.toLowerCase().includes(q) || 
-        s.phone.includes(q)
+        (s.phone && s.phone.includes(q))
       );
     }
 
-    // Apply Filters
-    if (filter === 'payable') {
-      result = result.filter(s => s.payableAmount > 0);
-    } else if (filter === 'paid') {
-      result = result.filter(s => s.payableAmount <= 0);
-    }
+    // Sorting: Overdue first, then alphabetical Ascending
+    const today = new Date().toISOString().split('T')[0];
+    result.sort((a, b) => {
+      const aIsOverdue = a.payableAmount > 0 && a.overdueDate && a.overdueDate <= today;
+      const bIsOverdue = b.payableAmount > 0 && b.overdueDate && b.overdueDate <= today;
+      if (aIsOverdue && !bIsOverdue) return -1;
+      if (!aIsOverdue && bIsOverdue) return 1;
+      
+      // Ascending alphabetical sort
+      return a.name.localeCompare(b.name);
+    });
 
     setFilteredSuppliers(result);
   };
@@ -414,16 +428,47 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
             <Text style={[styles.tapHint, { color: colors.textMuted }]}>Tap entry to edit/delete</Text>
           </View>
           
+          {/* Ledger filters */}
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, paddingHorizontal: 24 }}>
+            {['all', 'bills', 'payments'].map(f => {
+              const isSel = ledgerFilter === f;
+              const label = f === 'all' ? 'All' : f === 'bills' ? 'Bills' : 'Payments';
+              return (
+                <TouchableOpacity
+                  key={f}
+                  onPress={() => setLedgerFilter(f)}
+                  style={{
+                    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16,
+                    backgroundColor: isSel ? colors.primary : colors.surface,
+                    borderColor: isSel ? colors.primary : colors.border, borderWidth: 1
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: isSel ? '#FFF' : colors.text }}>{label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          
           <View style={styles.timelineContainer}>
-            {supplierTransactions.length === 0 ? (
-              <View style={[styles.emptyTimelineCompact, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Ionicons name="list-outline" size={32} color={colors.textMuted} />
-                <Text style={[styles.emptyTimelineText, { color: colors.textMuted }]}>
-                  No entries for this supplier.
-                </Text>
-              </View>
-            ) : (
-              supplierTransactions.map((tx) => {
+            {(() => {
+              const filteredTxs = supplierTransactions.filter(tx => {
+                if (ledgerFilter === 'bills') return tx.type === 'BILL_ADDED' || tx.type === 'ADJUSTMENT';
+                if (ledgerFilter === 'payments') return tx.type === 'PAYMENT';
+                return true;
+              });
+
+              if (filteredTxs.length === 0) {
+                return (
+                  <View style={[styles.emptyTimelineCompact, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <Ionicons name="list-outline" size={32} color={colors.textMuted} />
+                    <Text style={[styles.emptyTimelineText, { color: colors.textMuted }]}>
+                      No entries for this filter.
+                    </Text>
+                  </View>
+                );
+              }
+
+              return filteredTxs.map((tx) => {
                 const isBill = tx.type === 'BILL_ADDED' || tx.type === 'ADJUSTMENT';
                 const indicatorColor = isBill ? colors.warning : colors.success;
                 const typeLabel = tx.type === 'BILL_ADDED' ? 'BILL RECEIVED' : 
@@ -455,8 +500,8 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
                     </View>
                   </TouchableOpacity>
                 );
-              })
-            )}
+              });
+            })()}
           </View>
         </ScrollView>
 
@@ -467,7 +512,7 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
           animationType="slide"
           onRequestClose={() => setTxModalVisible(false)}
         >
-          <View style={styles.modalBg}>
+          <KeyboardAvoidingView style={styles.modalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: colors.text }]}>
@@ -499,6 +544,20 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
                   onChangeText={setNotes}
                 />
 
+                {txType === 'BILL_ADDED' && (
+                  <>
+                    <Text style={[styles.fieldLabel, { color: colors.text }]}>Overdue Date (Optional)</Text>
+                    <TouchableOpacity 
+                      style={[styles.input, { borderColor: colors.border, justifyContent: 'center', minHeight: 52 }]}
+                      onPress={() => setCalendarVisible(true)}
+                    >
+                      <Text style={{ color: overdueDate ? colors.text : colors.textMuted }}>
+                        {overdueDate || 'Select Date from Calendar'}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+
                 <TouchableOpacity
                   onPress={handleAddTransaction}
                   style={[
@@ -512,8 +571,19 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
                 </TouchableOpacity>
               </View>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
+
+        <ModernCalendarPicker
+          visible={calendarVisible}
+          theme={theme}
+          initialDate={overdueDate}
+          onSelect={(dateStr) => {
+            setOverdueDate(dateStr);
+            setCalendarVisible(false);
+          }}
+          onClose={() => setCalendarVisible(false)}
+        />
 
         {/* Confirmation Delete Alert */}
         <Modal
@@ -585,7 +655,7 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
 
         {/* ── Edit Supplier Transaction Modal ── */}
         <Modal visible={editTxModalVisible} transparent animationType="slide" onRequestClose={() => setEditTxModalVisible(false)}>
-          <View style={styles.modalBg}>
+          <KeyboardAvoidingView style={styles.modalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: colors.text }]}>Edit Transaction</Text>
@@ -610,8 +680,60 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
                 <Text style={styles.submitBtnText}>Save Changes</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
+
+        {/* Edit Supplier Overlay */}
+        {editSupplierModal && (
+          <Modal
+            visible={editSupplierModal}
+            transparent={true}
+            animationType="fade"
+            onRequestClose={() => setEditSupplierModal(false)}
+          >
+            <KeyboardAvoidingView style={styles.modalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+              <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={[styles.modalTitle, { color: colors.text }]}>Edit Supplier</Text>
+                  <TouchableOpacity onPress={() => setEditSupplierModal(false)}>
+                    <Ionicons name="close" size={22} color={colors.text} />
+                  </TouchableOpacity>
+                </View>
+                <ScrollView contentContainerStyle={styles.modalScroll}>
+                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Supplier Name *</Text>
+                  <TextInput
+                    style={[styles.input, { borderColor: colors.border, color: colors.text }]}
+                    value={editSup.name}
+                    onChangeText={(t) => setEditSup({...editSup, name: t})}
+                  />
+                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Phone Number</Text>
+                  <TextInput
+                    style={[styles.input, { borderColor: colors.border, color: colors.text }]}
+                    value={editSup.phone}
+                    keyboardType="phone-pad"
+                    onChangeText={(t) => setEditSup({...editSup, phone: t})}
+                  />
+                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Location / Address</Text>
+                  <TextInput
+                    style={[styles.input, { borderColor: colors.border, color: colors.text }]}
+                    value={editSup.address}
+                    onChangeText={(t) => setEditSup({...editSup, address: t})}
+                  />
+                  <TouchableOpacity
+                    onPress={handleUpdateSupplier}
+                    style={[
+                      styles.submitBtn, 
+                      { backgroundColor: editSup.name.trim() ? colors.primary : colors.border }
+                    ]}
+                    disabled={!editSup.name.trim()}
+                  >
+                    <Text style={styles.submitBtnText}>Save Changes</Text>
+                  </TouchableOpacity>
+                </ScrollView>
+              </View>
+            </KeyboardAvoidingView>
+          </Modal>
+        )}
       </View>
       </View>
     );
@@ -621,6 +743,49 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
   return (
     <View style={[styles.safeArea, { backgroundColor: colors.background }]}>
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Context Menu Overlay */}
+      {contextMenu && (
+        <TouchableWithoutFeedback onPress={() => setContextMenu(null)}>
+          <View style={styles.contextOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={[styles.contextBox, { backgroundColor: colors.surface }]}>
+                <Text style={[styles.contextName, { color: colors.text }]} numberOfLines={1}>
+                  {contextMenu.supplier.name}
+                </Text>
+                <View style={[styles.contextDivider, { backgroundColor: colors.border }]} />
+                <TouchableOpacity 
+                  style={styles.contextAction}
+                  onPress={() => {
+                    setEditSup({ ...contextMenu.supplier });
+                    setContextMenu(null);
+                    setEditSupplierModal(true);
+                  }}
+                >
+                  <Ionicons name="pencil-outline" size={16} color={colors.primary} />
+                  <Text style={[styles.contextActionText, { color: colors.primary }]}>Edit Supplier</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={styles.contextAction}
+                  onPress={() => {
+                    handleDeleteSupplier(contextMenu.supplier);
+                    setContextMenu(null);
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                  <Text style={[styles.contextActionText, { color: colors.danger }]}>Delete Supplier</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.contextCancelBtn, { borderColor: colors.border }]}
+                  onPress={() => setContextMenu(null)}
+                >
+                  <Text style={[styles.contextCancelText, { color: colors.textMuted }]}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      )}
+
       {/* List Header */}
       <View style={[styles.header]}>
         <Text style={[styles.title, { color: colors.text }]}>Suppliers Ledger</Text>
@@ -650,35 +815,7 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
         )}
       </View>
 
-      {/* Filter tabs */}
-      <View style={styles.filtersWrapper}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filtersRow}>
-          {[
-            { id: 'all', label: 'All' },
-            { id: 'payable', label: 'Payable' },
-            { id: 'paid', label: 'Paid' }
-          ].map((f) => {
-            const isSel = activeFilter === f.id;
-            return (
-              <TouchableOpacity
-                key={f.id}
-                onPress={() => handleFilterChange(f.id)}
-                style={[
-                  styles.filterItem,
-                  { 
-                    backgroundColor: isSel ? colors.primary : colors.surface,
-                    borderColor: isSel ? colors.primary : colors.border
-                  }
-                ]}
-              >
-                <Text style={[styles.filterLabel, { color: isSel ? '#FFFFFF' : colors.text }]}>
-                  {f.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+
 
       {/* List */}
       <FlatList
@@ -695,36 +832,58 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
           </View>
         }
         renderItem={({ item }) => {
-          const overdue = item.payableAmount > 0;
+          const today = new Date().toISOString().split('T')[0];
+          const isOverdue = item.payableAmount > 0 && item.overdueDate && item.overdueDate <= today;
+          let amtColor = colors.success;
+          let bgColor = colors.successLight;
+          
+          if (item.payableAmount > 0) {
+            amtColor = isOverdue ? colors.danger : colors.warning;
+            bgColor  = isOverdue ? colors.dangerLight : colors.warningLight;
+          }
+
           return (
             <TouchableOpacity
               onPress={() => setSelectedSupplierId(item.id)}
+              onLongPress={() => setContextMenu({ supplier: item })}
+              delayLongPress={400}
               style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, colors.cardShadow]}
+              activeOpacity={0.8}
             >
               <View style={styles.cardHeader}>
-                <View>
-                  <Text style={[styles.custName, { color: colors.text }]}>{item.name}</Text>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={[styles.custName, { color: colors.text }]} numberOfLines={1}>{item.name}</Text>
                 </View>
                 <View style={[
                   styles.badge, 
-                  { backgroundColor: overdue ? colors.warningLight : colors.successLight }
+                  { backgroundColor: bgColor }
                 ]}>
-                  <Text style={[styles.badgeText, { color: overdue ? colors.warning : colors.success }]}>
+                  <Text style={[styles.badgeText, { color: amtColor }]}>
                     {formatCurrency(item.payableAmount)}
                   </Text>
                 </View>
+                <TouchableOpacity onPress={() => setContextMenu({ supplier: item })} style={{ padding: 4, marginLeft: 8 }}>
+                  <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
+                </TouchableOpacity>
               </View>
 
               <View style={styles.cardFooter}>
                 <View style={styles.contactRow}>
-                  <Ionicons name="call-outline" size={14} color={colors.textMuted} />
-                  <Text style={[styles.cardSub, { color: colors.textMuted, marginLeft: 4 }]}>
+                  <Ionicons name="call-outline" size={12} color={colors.textMuted} />
+                  <Text style={[styles.cardSub, { color: colors.textMuted, marginLeft: 3 }]}>
                     {item.phone || 'No phone'}
                   </Text>
                 </View>
-                <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                  Last Activity: {item.lastActivityDate}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  {isOverdue && (
+                    <View style={{ backgroundColor: colors.danger, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                      <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 }}>OVERDUE</Text>
+                    </View>
+                  )}
+                  <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+                    Last Activity: {item.lastActivityDate}
+                  </Text>
+                </View>
               </View>
             </TouchableOpacity>
           );
@@ -733,7 +892,7 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
 
       {/* Add Supplier Overlay */}
       {addSupplierModal && (
-        <View style={styles.absoluteModalBg}>
+        <KeyboardAvoidingView style={styles.absoluteModalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Add New Supplier</Text>
@@ -786,12 +945,12 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       )}
 
-      {/* Edit Supplier Overlay */}
-      {editSupplierModal && (
-        <View style={styles.absoluteModalBg}>
+      {/* Edit Supplier Overlay rendering moved to Profile view so it works in both places */}
+      {editSupplierModal && !selectedSupplierId && (
+        <KeyboardAvoidingView style={styles.absoluteModalBg} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Edit Supplier</Text>
@@ -841,7 +1000,7 @@ export default function SupplierManagementScreen({ theme, currentUser, triggerUp
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       )}
     </View>
     </View>
@@ -1372,5 +1531,54 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
     zIndex: 1000,
+  },
+  contextOverlay: {
+    position: 'absolute',
+    top: 0, bottom: 0, left: 0, right: 0,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 100,
+  },
+  contextBox: {
+    width: '80%',
+    borderRadius: 24,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  contextName: {
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+    paddingVertical: 8,
+  },
+  contextDivider: {
+    height: 1,
+    marginVertical: 8,
+  },
+  contextAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    gap: 12,
+  },
+  contextActionText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  contextCancelBtn: {
+    marginTop: 8,
+    borderTopWidth: 1,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  contextCancelText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
 });
