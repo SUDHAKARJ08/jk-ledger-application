@@ -1,0 +1,9 @@
+node_modules/
+android/
+ios/
+backend/
+.git/
+.gradle/
+.expo/
+*.ps1
+*.zip

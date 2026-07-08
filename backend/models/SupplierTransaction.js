@@ -6,10 +6,7 @@ const supplierTransactionSchema = new mongoose.Schema({
   amount: { type: Number, required: true },
   notes: { type: String },
   addedBy: { type: String, default: 'admin' },
-  date: { type: String, required: true }, // YYYY-MM-DD
-  isDeleted: { type: Boolean, default: false },
-  deletedBy: { type: String },
-  deletedAt: { type: Date }
+  date: { type: String, required: true } // YYYY-MM-DD
 }, { timestamps: true });
 
 module.exports = mongoose.model('SupplierTransaction', supplierTransactionSchema);

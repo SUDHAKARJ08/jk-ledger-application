@@ -11,8 +11,8 @@ const Settings = require('../models/Settings');
 // Get all customers with calculated balances
 router.get('/customers', async (req, res) => {
   try {
-    const customers = await Customer.find({ isDeleted: false });
-    const transactions = await CustomerTransaction.find({ isDeleted: false });
+    const customers = await Customer.find();
+    const transactions = await CustomerTransaction.find();
     
     const customersWithBalance = customers.map(customer => {
       const custTxs = transactions.filter(t => t.customerId.toString() === customer._id.toString());
@@ -62,7 +62,10 @@ router.put('/customers/:id', async (req, res) => {
 
 router.delete('/customers/:id', async (req, res) => {
   try {
-    const deleted = await Customer.findByIdAndUpdate(req.params.id, { isDeleted: true, deletedBy: req.body.deletedBy, deletedAt: new Date() }, { new: true });
+    const deleted = await Customer.findByIdAndDelete(req.params.id);
+    if (deleted) {
+      await CustomerTransaction.deleteMany({ customerId: req.params.id });
+    }
     res.json({ ...deleted.toObject(), id: deleted._id.toString() });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -73,7 +76,7 @@ router.delete('/customers/:id', async (req, res) => {
 
 router.get('/customers/:id/transactions', async (req, res) => {
   try {
-    const txs = await CustomerTransaction.find({ customerId: req.params.id, isDeleted: false })
+    const txs = await CustomerTransaction.find({ customerId: req.params.id })
       .sort({ date: -1, time: -1 });
     
     res.json(txs.map(t => ({ ...t.toObject(), id: t._id.toString() })));
@@ -100,8 +103,8 @@ router.post('/customers/:id/transactions', async (req, res) => {
 
 router.get('/suppliers', async (req, res) => {
   try {
-    const suppliers = await Supplier.find({ isDeleted: false });
-    const transactions = await SupplierTransaction.find({ isDeleted: false });
+    const suppliers = await Supplier.find();
+    const transactions = await SupplierTransaction.find();
     
     const suppliersWithBalance = suppliers.map(supplier => {
       const supTxs = transactions.filter(t => t.supplierId.toString() === supplier._id.toString());
@@ -151,7 +154,10 @@ router.put('/suppliers/:id', async (req, res) => {
 
 router.delete('/suppliers/:id', async (req, res) => {
   try {
-    const deleted = await Supplier.findByIdAndUpdate(req.params.id, { isDeleted: true, deletedBy: req.body.deletedBy, deletedAt: new Date() }, { new: true });
+    const deleted = await Supplier.findByIdAndDelete(req.params.id);
+    if (deleted) {
+      await SupplierTransaction.deleteMany({ supplierId: req.params.id });
+    }
     res.json({ ...deleted.toObject(), id: deleted._id.toString() });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -162,7 +168,7 @@ router.delete('/suppliers/:id', async (req, res) => {
 
 router.get('/suppliers/:id/transactions', async (req, res) => {
   try {
-    const txs = await SupplierTransaction.find({ supplierId: req.params.id, isDeleted: false })
+    const txs = await SupplierTransaction.find({ supplierId: req.params.id })
       .sort({ date: -1, time: -1 });
     res.json(txs.map(t => ({ ...t.toObject(), id: t._id.toString() })));
   } catch (err) {

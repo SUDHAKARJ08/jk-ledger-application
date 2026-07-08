@@ -162,10 +162,10 @@ export const dbService = {
     }
   },
 
-  async addCustomerTransaction({ customerId, type, amount, notes = '', addedBy = 'admin', linkedOcrDoc = '' }) {
+  async addCustomerTransaction({ customerId, type, amount, notes = '', addedBy = 'admin' }) {
     try {
       const response = await api.post(`/customers/${customerId}/transactions`, {
-        type, amount, notes, addedBy, linkedOcrDoc
+        type, amount, notes, addedBy
       });
       return response.data;
     } catch (error) {
@@ -261,7 +261,6 @@ export const dbService = {
     }
   },
   
-  async getOcrDocuments() { return []; },
   
   async getSettings() {
     try {

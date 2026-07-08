@@ -6,12 +6,8 @@ const customerTransactionSchema = new mongoose.Schema({
   amount: { type: Number, required: true },
   notes: { type: String },
   addedBy: { type: String, default: 'admin' },
-  linkedOcrDoc: { type: String },
   date: { type: String, required: true }, // YYYY-MM-DD
-  time: { type: String }, // HH:MM:SS
-  isDeleted: { type: Boolean, default: false },
-  deletedBy: { type: String },
-  deletedAt: { type: Date }
+  time: { type: String } // HH:MM:SS
 }, { timestamps: true });
 
 module.exports = mongoose.model('CustomerTransaction', customerTransactionSchema);

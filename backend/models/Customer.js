@@ -5,10 +5,7 @@ const customerSchema = new mongoose.Schema({
   phone: { type: String },
   address: { type: String },
   notes: { type: String },
-  isStar: { type: Boolean, default: false },
-  isDeleted: { type: Boolean, default: false },
-  deletedBy: { type: String },
-  deletedAt: { type: Date }
+  isStar: { type: Boolean, default: false }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Customer', customerSchema);
